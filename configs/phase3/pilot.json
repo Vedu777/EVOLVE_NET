@@ -1,0 +1,94 @@
+{
+  "schema_version": "1.0",
+  "defaults": {
+    "algorithms": [
+      "random_search",
+      "genetic_algorithm",
+      "hill_climbing",
+      "simulated_annealing"
+    ],
+    "seeds": [
+      42,
+      100
+    ],
+    "evaluation_budget": 2,
+    "training": {
+      "epochs": 1,
+      "batch_size": 16,
+      "max_batches": 2,
+      "learning_rate": 0.001,
+      "optimizer": "adam",
+      "patience": 1
+    },
+    "split": {
+      "validation_fraction": 0.2,
+      "test_fraction": 0.2
+    },
+    "hardware": {
+      "device": "cuda"
+    },
+    "objective": "validation_accuracy"
+  },
+  "problems": [
+    {
+      "problem_id": "mnist_2class_pilot",
+      "dataset": {
+        "name": "MNIST",
+        "path": "datasets/mnist-10k-folder",
+        "class_names": [
+          "0",
+          "1"
+        ],
+        "samples_per_class": 50,
+        "input_shape": [
+          3,
+          32,
+          32
+        ]
+      },
+      "search_space": {
+        "min_conv": 1,
+        "max_conv": 2,
+        "max_depth": 10,
+        "max_channels": 32,
+        "max_width": 64,
+        "channel_options": [
+          16,
+          32
+        ],
+        "kernel_options": [
+          3
+        ],
+        "layer_types": [
+          "conv",
+          "residual",
+          "max_pool",
+          "avg_pool",
+          "global_avg_pool",
+          "batch_norm",
+          "flatten",
+          "linear",
+          "relu",
+          "leaky_relu",
+          "gelu",
+          "dropout",
+          "classifier"
+        ],
+        "activation_options": [
+          "relu",
+          "leaky_relu",
+          "gelu"
+        ],
+        "dropout_rates": [
+          0.1,
+          0.2,
+          0.4
+        ]
+      },
+      "constraints": {
+        "parameter_count": 500000
+      },
+      "evaluation_budget": 2
+    }
+  ]
+}

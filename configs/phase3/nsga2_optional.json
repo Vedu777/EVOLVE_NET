@@ -1,0 +1,99 @@
+{
+  "schema_version": "1.0",
+  "defaults": {
+    "algorithms": [
+      "nsga2"
+    ],
+    "seeds": [
+      42,
+      100
+    ],
+    "evaluation_budget": 4,
+    "training": {
+      "epochs": 1,
+      "batch_size": 32,
+      "max_batches": 4,
+      "learning_rate": 0.001,
+      "optimizer": "adam",
+      "patience": 1
+    },
+    "split": {
+      "validation_fraction": 0.2,
+      "test_fraction": 0.2
+    },
+    "hardware": {
+      "device": "auto"
+    }
+  },
+  "problems": [
+    {
+      "problem_id": "mnist_2class_accuracy_size_nsga2",
+      "dataset": {
+        "name": "MNIST",
+        "path": "datasets/mnist-10k-folder",
+        "class_names": [
+          "0",
+          "1"
+        ],
+        "samples_per_class": 100,
+        "input_shape": [
+          3,
+          32,
+          32
+        ]
+      },
+      "search_space": {
+        "min_conv": 1,
+        "max_conv": 2,
+        "max_depth": 12,
+        "max_channels": 32,
+        "max_width": 64,
+        "channel_options": [
+          16,
+          32
+        ],
+        "kernel_options": [
+          3
+        ],
+        "activation_options": [
+          "relu",
+          "leaky_relu",
+          "gelu"
+        ],
+        "dropout_rates": [
+          0.1,
+          0.2,
+          0.4
+        ],
+        "layer_types": [
+          "conv",
+          "residual",
+          "max_pool",
+          "avg_pool",
+          "global_avg_pool",
+          "batch_norm",
+          "flatten",
+          "linear",
+          "relu",
+          "leaky_relu",
+          "gelu",
+          "dropout",
+          "classifier"
+        ],
+        "hidden_width_options": [
+          32,
+          64
+        ],
+        "min_depth": 4
+      },
+      "objectives": [
+        "validation_accuracy",
+        "model_size_bytes"
+      ],
+      "evaluation_budget": 4,
+      "algorithms": [
+        "nsga2"
+      ]
+    }
+  ]
+}

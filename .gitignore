@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+datasets/
+artifacts/
+data/
+*.db
+experiments/
+*.pt
+*.pth
+*.onnx
+.pytest_cache/
+frontend/node_modules/
+frontend/dist/

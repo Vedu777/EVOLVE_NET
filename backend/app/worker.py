@@ -1,0 +1,171 @@
+"""Authenticated polling compute worker; delegates all NAS work to run_experiment."""
+from __future__ import annotations
+import argparse, math, os, socket, time
+from pathlib import Path
+import httpx
+from fastapi.encoders import jsonable_encoder
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
+
+
+def run_worker(api_url=None,token=None,worker_id=None,poll_seconds=4.0,once=False):
+    api_url=(api_url or os.getenv("EVOLVE_API_URL","http://127.0.0.1:8000")).rstrip("/")
+    token=token or os.getenv("EVOLVE_WORKER_TOKEN","")
+    if not token:raise RuntimeError("Set EVOLVE_WORKER_TOKEN before starting a worker")
+    worker_id=worker_id or os.getenv("EVOLVE_WORKER_ID",socket.gethostname())
+    headers={"X-Worker-Token":token};client=httpx.Client(base_url=api_url,headers=headers,timeout=30.0)
+    while True:
+        response=client.post("/api/v1/worker/jobs/claim",json={"worker_id":worker_id,"capabilities":_capabilities()})
+        if response.status_code==204:
+            if once:return False
+            time.sleep(poll_seconds);continue
+        response.raise_for_status();job=response.json()
+        try:_execute_job(client,job)
+        except KeyboardInterrupt:
+            client.post(f"/api/v1/worker/jobs/{job['job_id']}/cancelled").raise_for_status()
+        except Exception as exc:
+            try:client.post(f"/api/v1/worker/jobs/{job['job_id']}/fail",json={"error":f"{type(exc).__name__}: {exc}"}).raise_for_status()
+            except httpx.HTTPError:raise
+        if once:return True
+
+
+def _capabilities():
+    import torch
+    return ["cpu"]+( ["cuda"] if torch.cuda.is_available() else [])
+
+
+def _json_safe(value):
+    """Normalize dataclass output and non-finite metrics for strict JSON APIs."""
+    value=jsonable_encoder(value)
+    if isinstance(value,float):return value if math.isfinite(value) else None
+    if isinstance(value,dict):return {key:_json_safe(item) for key,item in value.items()}
+    if isinstance(value,(list,tuple)):return [_json_safe(item) for item in value]
+    return value
+
+
+def _execute_job(client,job):
+    import json,torch
+    from .nas.data import image_folder_dataset,image_folder_partitions
+    from .nas.runner import run_experiment
+    config=job["config"];root=Path(job["dataset_path"]).resolve();dataset_meta=job["dataset_metadata"]
+    image_size=(int(config["input_height"]),int(config["input_width"]))
+    if dataset_meta.get("partitioned"):
+        dataset,metadata=image_folder_partitions(root,image_size,seed=int(config["seed"]))
+        split_indices=metadata.pop("split_indices")
+    else:
+        dataset,metadata=image_folder_dataset(root,image_size,seed=int(config["seed"]))
+        split_indices=None
+    metadata.update({key:value for key,value in dataset_meta.items() if key in ("dataset_fingerprint","description","partitioned")})
+    external_id=job["job_id"]
+    run_output=Path(os.getenv("EVOLVE_EXPERIMENT_DIR","experiments"))/"api-runs"/external_id
+    artifact_root=Path(os.getenv("EVOLVE_ARTIFACT_DIR","artifacts"))/"api-runs"/external_id
+    controller_path=os.getenv("EVOLVE_META_CONTROLLER_PATH") if config.get("use_meta_controller") else None
+    if config.get("use_meta_controller") and not controller_path:
+        raise RuntimeError("Set EVOLVE_META_CONTROLLER_PATH on the compute worker to enable learned strategy selection")
+    algorithm=config["algorithm"];decision=None
+    if controller_path:
+        from .nas.meta_controller import MetaSearchController
+        from .nas.phase3_features import extract_search_space_features
+        from .nas.adaptive_selection import select_initial_strategy
+        feature_config={"dataset":metadata,"architecture":{"max_genome_layers":config["max_depth"],"max_channels":config["max_channels"],"max_hidden_width":config["max_width"]},"search":{"objectives":config["objectives"]},"hardware":{"device":config["device"]}}
+        features=extract_search_space_features(feature_config,metadata).to_dict()
+        decision=select_initial_strategy(features,available_strategies=("genetic_algorithm","random_search","hill_climbing","simulated_annealing","nsga2"),controller=MetaSearchController.load(controller_path))
+        decision["decision_features"]=features;algorithm=decision["selected_strategy"]
+    def report_progress(value):
+        payload={key:val for key,val in value.items() if key!="experiment_id"}
+        client.post(f"/api/v1/worker/jobs/{external_id}/progress",json={"progress":payload}).raise_for_status()
+    def is_cancelled():
+        response=client.get(f"/api/v1/worker/jobs/{external_id}/state");response.raise_for_status()
+        return bool(response.json().get("cancel_requested"))
+    common_options=dict(dataset_object=dataset,dataset_metadata=metadata,dataset_split_indices=split_indices,
+        dataset_name=metadata.get("name"),experiment_name=config["name"],output=run_output,artifact_root=artifact_root,
+        seed=int(config["seed"]),population_size=int(config["population_size"]),generations=int(config["generations"]),
+        epochs=int(config["epochs"]),batch_size=int(config["batch_size"]),device=config["device"],
+        max_batches=config.get("max_batches"),
+        evaluation_budget=int(config["evaluation_budget"]),algorithm=algorithm,objectives=config["objectives"],
+        input_shape=(3,*image_size),num_classes=int(metadata["num_classes"]),max_depth=int(config["max_depth"]),
+        max_channels=int(config["max_channels"]),max_width=int(config["max_width"]),
+        strategy_decision=decision,progress_callback=report_progress,cancellation_check=is_cancelled,
+        architecture_memory_path=os.getenv("EVOLVE_ARCHITECTURE_MEMORY"),
+        memory_reuse_ratio=float(config.get("memory_reuse_ratio",0)),
+        surrogate_model_path=os.getenv("EVOLVE_SURROGATE_MODEL_PATH") if config.get("surrogate_candidate_pool_size") else None,
+        surrogate_candidate_pool_size=int(config.get("surrogate_candidate_pool_size",0)),
+        robustness_config=({"enabled":True,"severities":[.2,.5]} if config.get("phase4_robustness") else None),
+        calibration_config=({"enabled":True} if config.get("phase4_calibration") else None))
+    if config.get("adaptive_search"):
+        if not controller_path:raise RuntimeError("Adaptive search requires EVOLVE_META_CONTROLLER_PATH on the compute worker")
+        from .nas.meta_controller import MetaSearchController
+        from .nas.phase3_adaptive import run_adaptive_experiment
+        controller=MetaSearchController.load(controller_path)
+        classes=metadata["classes"]
+        problem={"problem_id":external_id,"dataset":{"path":str(root),"name":metadata.get("name",root.name),
+            "class_names":classes,"input_shape":[3,*image_size]},
+            "search_space":{"max_depth":config["max_depth"],"max_channels":config["max_channels"],
+                "max_width":config["max_width"],"min_conv":1,"max_conv":3,
+                "channel_options":[8,16,32,64],"layer_types":["conv2d","maxpool2d","linear"],
+                "min_depth":2,"hidden_width_options":[16,32,64],"kernel_options":[3],
+                "activation_options":["relu","gelu"],"dropout_rates":[0.0,0.2]},
+            "objectives":config["objectives"],"algorithms":["genetic_algorithm","random_search",
+                "hill_climbing","simulated_annealing","nsga2"],
+            "training":{"epochs":config["epochs"],"batch_size":config["batch_size"],"max_batches":config.get("max_batches")},
+            "hardware":{"device":config["device"]}}
+        adaptive_options={"input_shape":(3,*image_size),"num_classes":int(metadata["num_classes"]),
+            "max_depth":int(config["max_depth"]),"max_channels":int(config["max_channels"]),
+            "max_width":int(config["max_width"]),"objectives":config["objectives"],
+            "architecture_memory_path":os.getenv("EVOLVE_ARCHITECTURE_MEMORY"),
+            "memory_reuse_ratio":float(config.get("memory_reuse_ratio",0)),
+            "surrogate_model_path":os.getenv("EVOLVE_SURROGATE_MODEL_PATH") if config.get("surrogate_candidate_pool_size") else None,
+            "surrogate_candidate_pool_size":int(config.get("surrogate_candidate_pool_size",0)),
+            "robustness_config":({"enabled":True,"severities":[.2,.5]} if config.get("phase4_robustness") else None),
+            "calibration_config":({"enabled":True} if config.get("phase4_calibration") else None)}
+        result=run_adaptive_experiment(problem,controller,output=run_output,seed=int(config["seed"]),
+            evaluation_budget=int(config["evaluation_budget"]),dataset_object=dataset,dataset_metadata=metadata,
+            dataset_split_indices=split_indices,runner_options=adaptive_options,
+            progress_callback=report_progress,cancellation_check=is_cancelled)
+        if result.get("status")=="completed" and result.get("final_test_metrics"):
+            result["final_test_metrics"]["selected_strategy_protocol"]="adaptive"
+    else:
+        result=run_experiment(**common_options)
+    if result.get("status")!="completed":raise RuntimeError("NAS engine did not complete the experiment")
+    local_artifact=Path(result["artifact_dir"]);best_id=result["best_architecture_id"]
+    manifest={}
+    files_to_upload=[("best_checkpoint",f"{best_id}.pt"),("best_architecture","best_architecture.json")]
+    onnx_status="not_attempted"
+    try:
+        import json
+        from .nas.builder import build_model
+        from .nas.genome import Genome
+        genome=Genome.from_dict(json.loads((local_artifact/"best_architecture.json").read_text(encoding="utf-8")))
+        model=build_model(genome).cpu().eval()
+        state=torch.load(local_artifact/f"{best_id}.pt",map_location="cpu",weights_only=False)
+        model.load_state_dict(state.get("state_dict",state))
+        onnx_path=local_artifact/"best_model.onnx"
+        torch.onnx.export(model,torch.zeros((1,3,*image_size)),str(onnx_path),opset_version=17,
+            input_names=["images"],output_names=["logits"],dynamic_axes={"images":{0:"batch"},"logits":{0:"batch"}},dynamo=False)
+        files_to_upload.append(("best_onnx",onnx_path.name));onnx_status="exported"
+    except ImportError as exc:
+        onnx_status=f"unavailable: {exc.name or 'onnx exporter dependency'}"
+    except Exception as exc:
+        onnx_status=f"failed: {type(exc).__name__}: {exc}"
+    result["onnx_export_status"]=onnx_status
+    for key,filename in files_to_upload:
+        source=local_artifact/filename
+        if not source.is_file():continue
+        with source.open("rb") as stream:
+            uploaded=client.post(f"/api/v1/worker/jobs/{external_id}/artifacts/{filename}",files={"file":(filename,stream,"application/octet-stream")})
+        uploaded.raise_for_status();manifest[key]=uploaded.json()["uri"]
+    # Local worker paths are not valid on the API host and must not leak into API records.
+    for item in result.get("evaluations",[]):
+        metrics=item.get("metrics") or {}
+        if "checkpoint_path" in metrics:metrics["checkpoint_path"]=None
+    result["artifacts"]=manifest;result["local_artifacts_available_on_worker"]=False
+    result["artifact_dir"]=None
+    client.post(f"/api/v1/worker/jobs/{external_id}/complete",json=_json_safe({"result":result})).raise_for_status()
+
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument("--api-url");parser.add_argument("--worker-id");parser.add_argument("--poll-seconds",type=float,default=4);parser.add_argument("--once",action="store_true")
+    args=parser.parse_args();run_worker(args.api_url,worker_id=args.worker_id,poll_seconds=args.poll_seconds,once=args.once)

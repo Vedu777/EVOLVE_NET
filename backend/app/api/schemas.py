@@ -1,0 +1,61 @@
+"""Shared, versioned request/response contracts for the React client and worker."""
+from typing import Literal
+from pydantic import BaseModel, Field, ConfigDict, model_validator
+
+
+class DatasetRegister(BaseModel):
+    name: str = Field(min_length=1,max_length=200)
+    path: str = Field(min_length=1,max_length=1000,description="Path relative to EVOLVE_DATASET_ROOT")
+    description: str | None = None
+
+
+class ExperimentCreate(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    name: str=Field(default="NAS experiment",min_length=1,max_length=200)
+    dataset_id: str
+    algorithm: Literal["random_search","genetic_algorithm","hill_climbing","simulated_annealing","nsga2"]="genetic_algorithm"
+    objectives: list[str]=Field(default_factory=lambda:["accuracy"],min_length=1,max_length=5)
+    seed: int=42
+    input_height: int=Field(default=64,ge=16,le=512)
+    input_width: int=Field(default=64,ge=16,le=512)
+    population_size: int=Field(default=4,ge=2,le=256)
+    generations: int=Field(default=2,ge=1,le=1000)
+    evaluation_budget: int=Field(default=8,ge=1,le=10000)
+    epochs: int=Field(default=1,ge=1,le=500)
+    batch_size: int=Field(default=16,ge=1,le=1024)
+    max_batches: int|None=Field(default=None,ge=1,le=100000)
+    device: Literal["auto","cpu","cuda"]="auto"
+    memory_reuse_ratio: float=Field(default=0.0,ge=0,le=1)
+    surrogate_candidate_pool_size: int=Field(default=0,ge=0,le=10000)
+    phase4_robustness: bool=False
+    phase4_calibration: bool=False
+    use_meta_controller: bool=False
+    adaptive_search: bool=False
+    max_depth: int=Field(default=12,ge=2,le=24)
+    max_channels: int=Field(default=64,ge=1,le=512)
+    max_width: int=Field(default=128,ge=1,le=2048)
+
+    @model_validator(mode="after")
+    def validate_adaptive_search(self):
+        if self.adaptive_search and not self.use_meta_controller:
+            raise ValueError("Adaptive search requires use_meta_controller=true")
+        if self.adaptive_search and self.evaluation_budget<15:
+            raise ValueError("Adaptive search needs at least 15 evaluations for guarded switching")
+        return self
+
+
+class WorkerClaim(BaseModel):
+    worker_id: str=Field(min_length=1,max_length=160)
+    capabilities: list[str]=Field(default_factory=list)
+
+
+class ProgressUpdate(BaseModel):
+    progress: dict
+
+
+class CompletionPayload(BaseModel):
+    result: dict
+
+
+class FailurePayload(BaseModel):
+    error: str=Field(max_length=12000)

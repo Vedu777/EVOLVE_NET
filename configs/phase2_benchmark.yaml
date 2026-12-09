@@ -1,0 +1,33 @@
+experiment:
+  name: phase2_mnist_10k
+  seed: 101
+  output: experiments/phase2-benchmarks
+dataset:
+  name: mnist-balanced-10k-training-subset
+  path: datasets/mnist-10k-folder
+  input_shape: [3, 32, 32]
+  batch_size: 128
+  num_workers: 0
+  validation_fraction: 0.15
+  test_fraction: 0.15
+training:
+  epochs: 1
+  max_batches: 10
+  learning_rate: 0.001
+  optimizer: adam
+  early_stopping_patience: 1
+search:
+  algorithm: genetic_algorithm
+  population_size: 2
+  generations: 4
+  evaluation_budget: 4
+  objectives: [accuracy, model_size]
+  objective_normalization:
+    validation_accuracy: 1.0
+    model_size_bytes: 1000000.0
+  objective_weights:
+    validation_accuracy: 1.0
+    model_size_bytes: 1.0
+  robustness_noise_std: 0.1
+hardware:
+  device: cpu

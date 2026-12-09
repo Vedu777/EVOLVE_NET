@@ -1,0 +1,778 @@
+{
+  "schema_version": "1.0",
+  "description": "Ten distinct Phase 3 problem definitions. MNIST is available in this repository; Fashion-MNIST and CIFAR-10 entries become runnable after the preparation script downloads/converts their official archives.",
+  "defaults": {
+    "algorithms": [
+      "random_search",
+      "genetic_algorithm",
+      "hill_climbing",
+      "simulated_annealing"
+    ],
+    "seeds": [
+      42,
+      100,
+      123,
+      200,
+      300
+    ],
+    "evaluation_budget": 8,
+    "training": {
+      "epochs": 1,
+      "batch_size": 64,
+      "max_batches": 10,
+      "learning_rate": 0.001,
+      "optimizer": "adam",
+      "patience": 1
+    },
+    "split": {
+      "validation_fraction": 0.15,
+      "test_fraction": 0.15
+    },
+    "hardware": {
+      "device": "auto"
+    },
+    "objective": "validation_accuracy"
+  },
+  "problems": [
+    {
+      "problem_id": "mnist_2class_50_small",
+      "dataset": {
+        "name": "MNIST",
+        "path": "datasets/mnist-10k-folder",
+        "class_names": [
+          "0",
+          "1"
+        ],
+        "samples_per_class": 50,
+        "input_shape": [
+          3,
+          32,
+          32
+        ]
+      },
+      "search_space": {
+        "min_conv": 1,
+        "max_conv": 2,
+        "max_depth": 10,
+        "max_channels": 32,
+        "max_width": 64,
+        "layer_types": [
+          "conv",
+          "residual",
+          "max_pool",
+          "avg_pool",
+          "global_avg_pool",
+          "batch_norm",
+          "flatten",
+          "linear",
+          "relu",
+          "leaky_relu",
+          "gelu",
+          "dropout",
+          "classifier"
+        ],
+        "channel_options": [
+          16,
+          32
+        ],
+        "kernel_options": [
+          1,
+          3,
+          5
+        ],
+        "activation_options": [
+          "relu",
+          "leaky_relu",
+          "gelu"
+        ],
+        "dropout_rates": [
+          0.1,
+          0.2,
+          0.4
+        ],
+        "hidden_width_options": [
+          32,
+          64
+        ],
+        "min_depth": 4
+      },
+      "constraints": {
+        "parameter_count": 500000
+      },
+      "evaluation_budget": 8
+    },
+    {
+      "problem_id": "mnist_2class_100_medium",
+      "dataset": {
+        "name": "MNIST",
+        "path": "datasets/mnist-10k-folder",
+        "class_names": [
+          "0",
+          "1"
+        ],
+        "samples_per_class": 100,
+        "input_shape": [
+          3,
+          32,
+          32
+        ]
+      },
+      "search_space": {
+        "min_conv": 1,
+        "max_conv": 3,
+        "max_depth": 14,
+        "max_channels": 64,
+        "max_width": 128,
+        "layer_types": [
+          "conv",
+          "residual",
+          "max_pool",
+          "avg_pool",
+          "global_avg_pool",
+          "batch_norm",
+          "flatten",
+          "linear",
+          "relu",
+          "leaky_relu",
+          "gelu",
+          "dropout",
+          "classifier"
+        ],
+        "channel_options": [
+          16,
+          32,
+          64
+        ],
+        "kernel_options": [
+          1,
+          3,
+          5
+        ],
+        "activation_options": [
+          "relu",
+          "leaky_relu",
+          "gelu"
+        ],
+        "dropout_rates": [
+          0.1,
+          0.2,
+          0.4
+        ],
+        "hidden_width_options": [
+          32,
+          64,
+          128
+        ],
+        "min_depth": 4
+      },
+      "constraints": {
+        "parameter_count": 1000000
+      },
+      "evaluation_budget": 8
+    },
+    {
+      "problem_id": "mnist_5class_100_small",
+      "dataset": {
+        "name": "MNIST",
+        "path": "datasets/mnist-10k-folder",
+        "class_names": [
+          "0",
+          "1",
+          "2",
+          "3",
+          "4"
+        ],
+        "samples_per_class": 100,
+        "input_shape": [
+          3,
+          32,
+          32
+        ]
+      },
+      "search_space": {
+        "min_conv": 1,
+        "max_conv": 2,
+        "max_depth": 10,
+        "max_channels": 32,
+        "max_width": 64,
+        "layer_types": [
+          "conv",
+          "residual",
+          "max_pool",
+          "avg_pool",
+          "global_avg_pool",
+          "batch_norm",
+          "flatten",
+          "linear",
+          "relu",
+          "leaky_relu",
+          "gelu",
+          "dropout",
+          "classifier"
+        ],
+        "channel_options": [
+          16,
+          32
+        ],
+        "kernel_options": [
+          1,
+          3,
+          5
+        ],
+        "activation_options": [
+          "relu",
+          "leaky_relu",
+          "gelu"
+        ],
+        "dropout_rates": [
+          0.1,
+          0.2,
+          0.4
+        ],
+        "hidden_width_options": [
+          32,
+          64
+        ],
+        "min_depth": 4
+      },
+      "constraints": {
+        "parameter_count": 750000
+      },
+      "evaluation_budget": 8
+    },
+    {
+      "problem_id": "mnist_5class_500_medium",
+      "dataset": {
+        "name": "MNIST",
+        "path": "datasets/mnist-10k-folder",
+        "class_names": [
+          "0",
+          "1",
+          "2",
+          "3",
+          "4"
+        ],
+        "samples_per_class": 500,
+        "input_shape": [
+          3,
+          32,
+          32
+        ]
+      },
+      "search_space": {
+        "min_conv": 1,
+        "max_conv": 3,
+        "max_depth": 14,
+        "max_channels": 64,
+        "max_width": 128,
+        "layer_types": [
+          "conv",
+          "residual",
+          "max_pool",
+          "avg_pool",
+          "global_avg_pool",
+          "batch_norm",
+          "flatten",
+          "linear",
+          "relu",
+          "leaky_relu",
+          "gelu",
+          "dropout",
+          "classifier"
+        ],
+        "channel_options": [
+          16,
+          32,
+          64
+        ],
+        "kernel_options": [
+          1,
+          3,
+          5
+        ],
+        "activation_options": [
+          "relu",
+          "leaky_relu",
+          "gelu"
+        ],
+        "dropout_rates": [
+          0.1,
+          0.2,
+          0.4
+        ],
+        "hidden_width_options": [
+          32,
+          64,
+          128
+        ],
+        "min_depth": 4
+      },
+      "constraints": {
+        "parameter_count": 1500000
+      },
+      "evaluation_budget": 8
+    },
+    {
+      "problem_id": "mnist_10class_100_small",
+      "dataset": {
+        "name": "MNIST",
+        "path": "datasets/mnist-10k-folder",
+        "class_names": [
+          "0",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9"
+        ],
+        "samples_per_class": 100,
+        "input_shape": [
+          3,
+          32,
+          32
+        ]
+      },
+      "search_space": {
+        "min_conv": 1,
+        "max_conv": 2,
+        "max_depth": 10,
+        "max_channels": 32,
+        "max_width": 64,
+        "layer_types": [
+          "conv",
+          "residual",
+          "max_pool",
+          "avg_pool",
+          "global_avg_pool",
+          "batch_norm",
+          "flatten",
+          "linear",
+          "relu",
+          "leaky_relu",
+          "gelu",
+          "dropout",
+          "classifier"
+        ],
+        "channel_options": [
+          16,
+          32
+        ],
+        "kernel_options": [
+          1,
+          3,
+          5
+        ],
+        "activation_options": [
+          "relu",
+          "leaky_relu",
+          "gelu"
+        ],
+        "dropout_rates": [
+          0.1,
+          0.2,
+          0.4
+        ],
+        "hidden_width_options": [
+          32,
+          64
+        ],
+        "min_depth": 4
+      },
+      "constraints": {
+        "parameter_count": 1000000
+      },
+      "evaluation_budget": 8
+    },
+    {
+      "problem_id": "mnist_10class_1000_wide",
+      "dataset": {
+        "name": "MNIST",
+        "path": "datasets/mnist-10k-folder",
+        "class_names": [
+          "0",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9"
+        ],
+        "samples_per_class": 1000,
+        "input_shape": [
+          3,
+          32,
+          32
+        ]
+      },
+      "search_space": {
+        "min_conv": 1,
+        "max_conv": 3,
+        "max_depth": 18,
+        "max_channels": 128,
+        "max_width": 256,
+        "layer_types": [
+          "conv",
+          "residual",
+          "max_pool",
+          "avg_pool",
+          "global_avg_pool",
+          "batch_norm",
+          "flatten",
+          "linear",
+          "relu",
+          "leaky_relu",
+          "gelu",
+          "dropout",
+          "classifier"
+        ],
+        "channel_options": [
+          16,
+          32,
+          64,
+          128
+        ],
+        "kernel_options": [
+          1,
+          3,
+          5,
+          7
+        ],
+        "activation_options": [
+          "relu",
+          "leaky_relu",
+          "gelu"
+        ],
+        "dropout_rates": [
+          0.1,
+          0.2,
+          0.4
+        ],
+        "hidden_width_options": [
+          32,
+          64,
+          128,
+          256
+        ],
+        "min_depth": 4
+      },
+      "constraints": {
+        "parameter_count": 3000000
+      },
+      "evaluation_budget": 8
+    },
+    {
+      "problem_id": "fashion_mnist_10class_100",
+      "dataset": {
+        "name": "Fashion-MNIST",
+        "path": "datasets/fashion-mnist-folder",
+        "class_names": [
+          "t-shirt_top",
+          "trouser",
+          "pullover",
+          "dress",
+          "coat",
+          "sandal",
+          "shirt",
+          "sneaker",
+          "bag",
+          "ankle_boot"
+        ],
+        "samples_per_class": 100,
+        "input_shape": [
+          3,
+          32,
+          32
+        ]
+      },
+      "search_space": {
+        "min_conv": 1,
+        "max_conv": 2,
+        "max_depth": 10,
+        "max_channels": 32,
+        "max_width": 64,
+        "layer_types": [
+          "conv",
+          "residual",
+          "max_pool",
+          "avg_pool",
+          "global_avg_pool",
+          "batch_norm",
+          "flatten",
+          "linear",
+          "relu",
+          "leaky_relu",
+          "gelu",
+          "dropout",
+          "classifier"
+        ],
+        "channel_options": [
+          16,
+          32
+        ],
+        "kernel_options": [
+          1,
+          3,
+          5
+        ],
+        "activation_options": [
+          "relu",
+          "leaky_relu",
+          "gelu"
+        ],
+        "dropout_rates": [
+          0.1,
+          0.2,
+          0.4
+        ],
+        "hidden_width_options": [
+          32,
+          64
+        ],
+        "min_depth": 4
+      },
+      "constraints": {
+        "parameter_count": 1000000
+      },
+      "evaluation_budget": 8
+    },
+    {
+      "problem_id": "fashion_mnist_10class_1000_medium",
+      "dataset": {
+        "name": "Fashion-MNIST",
+        "path": "datasets/fashion-mnist-folder",
+        "class_names": [
+          "t-shirt_top",
+          "trouser",
+          "pullover",
+          "dress",
+          "coat",
+          "sandal",
+          "shirt",
+          "sneaker",
+          "bag",
+          "ankle_boot"
+        ],
+        "samples_per_class": 1000,
+        "input_shape": [
+          3,
+          32,
+          32
+        ]
+      },
+      "search_space": {
+        "min_conv": 1,
+        "max_conv": 3,
+        "max_depth": 14,
+        "max_channels": 64,
+        "max_width": 128,
+        "layer_types": [
+          "conv",
+          "residual",
+          "max_pool",
+          "avg_pool",
+          "global_avg_pool",
+          "batch_norm",
+          "flatten",
+          "linear",
+          "relu",
+          "leaky_relu",
+          "gelu",
+          "dropout",
+          "classifier"
+        ],
+        "channel_options": [
+          16,
+          32,
+          64
+        ],
+        "kernel_options": [
+          1,
+          3,
+          5
+        ],
+        "activation_options": [
+          "relu",
+          "leaky_relu",
+          "gelu"
+        ],
+        "dropout_rates": [
+          0.1,
+          0.2,
+          0.4
+        ],
+        "hidden_width_options": [
+          32,
+          64,
+          128
+        ],
+        "min_depth": 4
+      },
+      "constraints": {
+        "parameter_count": 2000000
+      },
+      "evaluation_budget": 8
+    },
+    {
+      "problem_id": "cifar10_10class_100_small",
+      "dataset": {
+        "name": "CIFAR-10",
+        "path": "datasets/cifar10-folder",
+        "class_names": [
+          "airplane",
+          "automobile",
+          "bird",
+          "cat",
+          "deer",
+          "dog",
+          "frog",
+          "horse",
+          "ship",
+          "truck"
+        ],
+        "samples_per_class": 100,
+        "input_shape": [
+          3,
+          32,
+          32
+        ]
+      },
+      "search_space": {
+        "min_conv": 1,
+        "max_conv": 2,
+        "max_depth": 10,
+        "max_channels": 32,
+        "max_width": 64,
+        "layer_types": [
+          "conv",
+          "residual",
+          "max_pool",
+          "avg_pool",
+          "global_avg_pool",
+          "batch_norm",
+          "flatten",
+          "linear",
+          "relu",
+          "leaky_relu",
+          "gelu",
+          "dropout",
+          "classifier"
+        ],
+        "channel_options": [
+          16,
+          32
+        ],
+        "kernel_options": [
+          1,
+          3,
+          5
+        ],
+        "activation_options": [
+          "relu",
+          "leaky_relu",
+          "gelu"
+        ],
+        "dropout_rates": [
+          0.1,
+          0.2,
+          0.4
+        ],
+        "hidden_width_options": [
+          32,
+          64
+        ],
+        "min_depth": 4
+      },
+      "constraints": {
+        "parameter_count": 1500000
+      },
+      "evaluation_budget": 8
+    },
+    {
+      "problem_id": "cifar10_10class_1000_wide",
+      "dataset": {
+        "name": "CIFAR-10",
+        "path": "datasets/cifar10-folder",
+        "class_names": [
+          "airplane",
+          "automobile",
+          "bird",
+          "cat",
+          "deer",
+          "dog",
+          "frog",
+          "horse",
+          "ship",
+          "truck"
+        ],
+        "samples_per_class": 1000,
+        "input_shape": [
+          3,
+          32,
+          32
+        ]
+      },
+      "search_space": {
+        "min_conv": 1,
+        "max_conv": 3,
+        "max_depth": 18,
+        "max_channels": 128,
+        "max_width": 256,
+        "layer_types": [
+          "conv",
+          "residual",
+          "max_pool",
+          "avg_pool",
+          "global_avg_pool",
+          "batch_norm",
+          "flatten",
+          "linear",
+          "relu",
+          "leaky_relu",
+          "gelu",
+          "dropout",
+          "classifier"
+        ],
+        "channel_options": [
+          16,
+          32,
+          64,
+          128
+        ],
+        "kernel_options": [
+          1,
+          3,
+          5,
+          7
+        ],
+        "activation_options": [
+          "relu",
+          "leaky_relu",
+          "gelu"
+        ],
+        "dropout_rates": [
+          0.1,
+          0.2,
+          0.4
+        ],
+        "hidden_width_options": [
+          32,
+          64,
+          128,
+          256
+        ],
+        "min_depth": 4
+      },
+      "constraints": {
+        "parameter_count": 4000000
+      },
+      "evaluation_budget": 8
+    }
+  ]
+}

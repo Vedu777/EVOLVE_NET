@@ -1,0 +1,249 @@
+"""EVOLVE-NET HTTP API. NAS execution stays in the existing engine/worker."""
+from __future__ import annotations
+import os, uuid
+from datetime import timedelta
+from pathlib import Path
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Response, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from sqlalchemy import select, text, update
+from sqlalchemy.orm import Session
+from ..database import get_session
+from ..db_models import ArchitectureRecord, DatasetRecord, ExperimentRecord, utcnow
+from ..nas.dataset_audit import inspect_image_folder
+from ..nas.objectives import resolve_objectives
+from .schemas import CompletionPayload, DatasetRegister, ExperimentCreate, FailurePayload, ProgressUpdate, WorkerClaim
+from .security import current_user, worker_identity
+
+app=FastAPI(title="EVOLVE-NET API",version="1.0.0",description="Experiment management and research analytics. Searches run on compute workers.")
+origins=[v.strip() for v in os.getenv("EVOLVE_CORS_ORIGINS","http://localhost:5173,http://127.0.0.1:5173").split(",") if v.strip()]
+app.add_middleware(CORSMiddleware,allow_origins=origins,allow_credentials=True,allow_methods=["GET","POST","PATCH","OPTIONS"],allow_headers=["Authorization","Content-Type","X-Worker-Token"])
+P="/api/v1"
+
+def uid(user): return user["sub"]
+def dataset_root(): return Path(os.getenv("EVOLVE_DATASET_ROOT","datasets")).resolve()
+def safe_dataset_path(raw):
+    root=dataset_root();path=Path(raw)
+    if not path.is_absolute():path=root/path
+    path=path.resolve()
+    if path!=root and root not in path.parents:raise HTTPException(400,detail="Dataset path must stay under EVOLVE_DATASET_ROOT")
+    if not path.is_dir():raise HTTPException(404,detail="Dataset folder not found")
+    return path
+def dataset_json(row):return {"id":row.id,"name":row.name,"path":row.path,"metadata":row.metadata_json,"created_at":row.created_at}
+def experiment_json(row,full=False):
+    result={"id":row.id,"name":row.name,"dataset_id":row.dataset_id,"algorithm":row.algorithm,"status":row.status,"config":row.config_json,"progress":row.progress_json,"error":row.error,"cancel_requested":bool(row.cancel_requested),"created_at":row.created_at,"updated_at":row.updated_at}
+    if full:result["result"]=row.result_json
+    elif row.result_json:
+        stored=row.result_json
+        result["result"]={key:stored.get(key) for key in ("best_architecture_id","best_validation_accuracy","dataset","hardware","initial_strategy_decision","strategy_history","transitions","convergence_history") if key in stored}
+        result["result"]["evaluation_count"]=len(stored.get("evaluations",[]))
+        result["result"]["search_doctor_diagnostics"]=(stored.get("search_doctor_diagnostics") or [])[:50]
+        result["result"]["final_test_metrics"]=stored.get("final_test_metrics")
+    return result
+def owned(session,ident,user):
+    row=session.get(ExperimentRecord,ident)
+    if row is None or row.owner_id!=uid(user):raise HTTPException(404,detail="Experiment not found")
+    return row
+def worker_auth(x_worker_token:str|None=Header(default=None,alias="X-Worker-Token")):
+    return worker_identity(x_worker_token)
+
+@app.get("/health")
+def health():return {"status":"ok","service":"evolve-net-api","version":app.version}
+@app.get("/ready")
+def ready(session:Session=Depends(get_session)):
+    try:session.execute(text("SELECT 1"))
+    except Exception as exc:raise HTTPException(503,detail=f"Database is not ready: {type(exc).__name__}")
+    return {"status":"ready","database":"connected"}
+@app.get(P+"/config")
+def config(user=Depends(current_user)):
+    return {"schema_version":"evolve-config-1.0","auth_method":user["auth_method"],"algorithms":["random_search","genetic_algorithm","hill_climbing","simulated_annealing","nsga2"],"objectives":["accuracy","loss","latency","model_size","memory","flops","robustness"],"devices":["auto","cpu","cuda"]}
+
+@app.get(P+"/datasets")
+def list_datasets(session:Session=Depends(get_session),user=Depends(current_user)):
+    rows=session.scalars(select(DatasetRecord).where(DatasetRecord.owner_id==uid(user)).order_by(DatasetRecord.created_at.desc())).all()
+    return {"items":[dataset_json(row) for row in rows]}
+@app.post(P+"/datasets/inspect")
+def inspect_dataset(body:DatasetRegister,user=Depends(current_user)):
+    try:return inspect_image_folder(safe_dataset_path(body.path))
+    except ValueError as exc:raise HTTPException(422,detail=str(exc))
+@app.post(P+"/datasets",status_code=201)
+def register_dataset(body:DatasetRegister,session:Session=Depends(get_session),user=Depends(current_user)):
+    root=safe_dataset_path(body.path)
+    try:metadata=inspect_image_folder(root)
+    except ValueError as exc:raise HTTPException(422,detail=str(exc))
+    if metadata["validation_status"]!="valid":raise HTTPException(422,detail={"message":"Dataset failed validation","report":metadata})
+    row=DatasetRecord(owner_id=uid(user),name=body.name,path=str(root),metadata_json={**metadata,"description":body.description or metadata.get("description")})
+    session.add(row);session.commit();session.refresh(row);return dataset_json(row)
+@app.get(P+"/datasets/{dataset_id}")
+def get_dataset(dataset_id:str,session:Session=Depends(get_session),user=Depends(current_user)):
+    row=session.get(DatasetRecord,dataset_id)
+    if row is None or row.owner_id!=uid(user):raise HTTPException(404,detail="Dataset not found")
+    return dataset_json(row)
+
+@app.post(P+"/experiments",status_code=202)
+def create_experiment(body:ExperimentCreate,session:Session=Depends(get_session),user=Depends(current_user)):
+    dataset=session.get(DatasetRecord,body.dataset_id)
+    if dataset is None or dataset.owner_id!=uid(user):raise HTTPException(404,detail="Dataset not found")
+    try:resolve_objectives(body.objectives)
+    except ValueError as exc:raise HTTPException(422,detail=str(exc))
+    if body.algorithm!="nsga2" and len(body.objectives)>1:raise HTTPException(422,detail="Multiple objectives require NSGA-II")
+    if body.population_size>body.evaluation_budget:raise HTTPException(422,detail="Population size cannot exceed evaluation budget")
+    if body.memory_reuse_ratio and not os.getenv("EVOLVE_ARCHITECTURE_MEMORY"):raise HTTPException(422,detail="EVOLVE_ARCHITECTURE_MEMORY must be configured for memory reuse")
+    row=ExperimentRecord(id=str(uuid.uuid4()),owner_id=uid(user),dataset_id=dataset.id,name=body.name,algorithm=body.algorithm,status="queued",config_json={**body.model_dump(),"dataset_path":dataset.path},progress_json={"evaluations_completed":0,"evaluation_budget":body.evaluation_budget,"message":"Waiting for a compute worker"})
+    session.add(row);session.commit();session.refresh(row);return experiment_json(row)
+@app.get(P+"/experiments")
+def list_experiments(status:str|None=None,limit:int=Query(50,ge=1,le=200),offset:int=Query(0,ge=0),session:Session=Depends(get_session),user=Depends(current_user)):
+    stmt=select(ExperimentRecord).where(ExperimentRecord.owner_id==uid(user))
+    if status:stmt=stmt.where(ExperimentRecord.status==status)
+    rows=session.scalars(stmt.order_by(ExperimentRecord.created_at.desc()).offset(offset).limit(limit)).all()
+    return {"items":[experiment_json(row) for row in rows],"limit":limit,"offset":offset}
+@app.get(P+"/experiments/{experiment_id}")
+def get_experiment(experiment_id:str,session:Session=Depends(get_session),user=Depends(current_user)):
+    return experiment_json(owned(session,experiment_id,user),True)
+@app.post(P+"/experiments/{experiment_id}/cancel")
+def cancel_experiment(experiment_id:str,session:Session=Depends(get_session),user=Depends(current_user)):
+    row=owned(session,experiment_id,user)
+    if row.status=="queued":row.status="cancelled"
+    elif row.status=="running":row.cancel_requested=1;row.status="cancel_requested"
+    row.updated_at=utcnow();session.commit();session.refresh(row);return experiment_json(row)
+
+@app.post(P+"/experiments/{experiment_id}/retry",status_code=202)
+def retry_experiment(experiment_id:str,session:Session=Depends(get_session),user=Depends(current_user)):
+    original=owned(session,experiment_id,user)
+    if original.status not in {"failed","cancelled"}:raise HTTPException(409,detail="Only failed or cancelled experiments can be retried")
+    config=dict(original.config_json);config["retry_of"]=original.id
+    row=ExperimentRecord(id=str(uuid.uuid4()),owner_id=original.owner_id,dataset_id=original.dataset_id,
+        name=f"{original.name} (retry)",algorithm=original.algorithm,status="queued",config_json=config,
+        progress_json={"evaluations_completed":0,"evaluation_budget":config.get("evaluation_budget"),"message":"Retry queued"})
+    session.add(row);session.commit();session.refresh(row);return experiment_json(row)
+
+@app.get(P+"/experiments/{experiment_id}/architectures")
+def list_architectures(experiment_id:str,session:Session=Depends(get_session),user=Depends(current_user)):
+    owned(session,experiment_id,user);rows=session.scalars(select(ArchitectureRecord).where(ArchitectureRecord.experiment_id==experiment_id)).all()
+    return {"items":[{"architecture_id":r.id,"genome":r.genome_json,"metrics":r.metrics_json,"status":r.status,"generation":r.generation,"lineage":r.lineage_json} for r in rows]}
+@app.get(P+"/architectures")
+def list_owned_architectures(pareto_only:bool=False,limit:int=Query(500,ge=1,le=5000),session:Session=Depends(get_session),user=Depends(current_user)):
+    experiments=session.scalars(select(ExperimentRecord).where(ExperimentRecord.owner_id==uid(user)).order_by(ExperimentRecord.created_at.desc()).limit(200)).all()
+    allowed={row.id:row for row in experiments};pareto={}
+    if pareto_only:
+        allowed={ident:row for ident,row in allowed.items() if row.status=="completed"}
+        pareto={ident:set((row.result_json or {}).get("observed_pareto_front",[])) for ident,row in allowed.items()}
+    if not allowed:return {"items":[]}
+    rows=session.scalars(select(ArchitectureRecord).where(ArchitectureRecord.experiment_id.in_(allowed)).order_by(ArchitectureRecord.created_at.desc()).limit(limit)).all()
+    items=[]
+    for row in rows:
+        experiment=allowed[row.experiment_id];architecture_id=row.id.split(":",1)[-1]
+        if pareto_only and architecture_id not in pareto.get(row.experiment_id,set()):continue
+        items.append({"architecture_id":architecture_id,"experiment_id":row.experiment_id,"experiment":experiment.name,"experiment_name":experiment.name,"algorithm":experiment.algorithm,"genome":row.genome_json,"metrics":row.metrics_json,"status":row.status,"generation":row.generation,"lineage":row.lineage_json})
+    return {"items":items}
+@app.get(P+"/experiments/{experiment_id}/pareto")
+def pareto_front(experiment_id:str,session:Session=Depends(get_session),user=Depends(current_user)):
+    row=owned(session,experiment_id,user);result=row.result_json or {};ids=set(result.get("observed_pareto_front",[]))
+    return {"items":[item for item in result.get("evaluations",[]) if item.get("architecture_id") in ids],"objectives":(row.config_json or {}).get("objectives",[])}
+@app.get(P+"/analytics/summary")
+def analytics_summary(session:Session=Depends(get_session),user=Depends(current_user)):
+    rows=session.scalars(select(ExperimentRecord).where(ExperimentRecord.owner_id==uid(user))).all()
+    counts={state:sum(row.status==state for row in rows) for state in ("queued","running","cancel_requested","completed","failed","cancelled")}
+    values=[]
+    for row in rows:
+        accuracy=((row.result_json or {}).get("final_test_metrics") or {}).get("accuracy")
+        if isinstance(accuracy,(int,float)):values.append({"experiment_id":row.id,"name":row.name,"algorithm":row.algorithm,"test_accuracy":accuracy})
+    grouped={}
+    for item in values:grouped.setdefault(item["algorithm"],[]).append(item["test_accuracy"])
+    return {"counts":counts,"total":len(rows),"best_results":sorted(values,key=lambda x:x["test_accuracy"],reverse=True)[:10],"algorithm_comparison":{key:{"count":len(v),"mean_test_accuracy":sum(v)/len(v)} for key,v in grouped.items()}}
+
+@app.post(P+"/worker/jobs/claim")
+def claim_job(body:WorkerClaim,session:Session=Depends(get_session),_:dict=Depends(worker_auth)):
+    lease_seconds=max(60,int(os.getenv("EVOLVE_WORKER_LEASE_SECONDS","3600")))
+    stale_before=utcnow()-timedelta(seconds=lease_seconds)
+    stale=session.scalars(select(ExperimentRecord).where(ExperimentRecord.status.in_(("running","cancel_requested")),ExperimentRecord.heartbeat_at<stale_before)).all()
+    for expired in stale:
+        expired.status="cancelled" if expired.cancel_requested else "failed"
+        expired.error=None if expired.cancel_requested else f"Compute worker lease expired after {lease_seconds}s without progress"
+        expired.updated_at=utcnow()
+    if stale:session.commit()
+    candidates=session.scalars(select(ExperimentRecord).where(ExperimentRecord.status=="queued").order_by(ExperimentRecord.created_at).limit(100)).all()
+    row=next((candidate for candidate in candidates if candidate.config_json.get("device")!="cuda" or "cuda" in body.capabilities),None)
+    if row is None:return Response(status_code=204)
+    claimed=session.execute(update(ExperimentRecord).where(ExperimentRecord.id==row.id,ExperimentRecord.status=="queued").values(status="running",worker_id=body.worker_id,heartbeat_at=utcnow(),updated_at=utcnow()))
+    if claimed.rowcount!=1:session.rollback();return Response(status_code=204)
+    session.commit();session.refresh(row);dataset=session.get(DatasetRecord,row.dataset_id)
+    return {"job_id":row.id,"dataset_path":dataset.path,"dataset_metadata":dataset.metadata_json,"config":row.config_json}
+def _job(session,job_id):
+    row=session.get(ExperimentRecord,job_id)
+    if row is None:raise HTTPException(404,detail="Job not found")
+    return row
+@app.get(P+"/worker/jobs/{job_id}/state")
+def worker_state(job_id:str,session:Session=Depends(get_session),_:dict=Depends(worker_auth)):
+    row=_job(session,job_id);return {"status":row.status,"cancel_requested":bool(row.cancel_requested),"progress":row.progress_json}
+@app.post(P+"/worker/jobs/{job_id}/progress")
+def worker_progress(job_id:str,body:ProgressUpdate,session:Session=Depends(get_session),_:dict=Depends(worker_auth)):
+    row=_job(session,job_id)
+    if row.status not in {"running","cancel_requested"}:raise HTTPException(409,detail="Job is not active")
+    progress=dict(body.progress);events=list((row.progress_json or {}).get("events",[]))
+    events.append({key:progress.get(key) for key in ("evaluations_completed","evaluation_budget","message","active_strategy","segment_index") if key in progress})
+    events[-1]["timestamp"]=utcnow().isoformat();progress["events"]=events[-100:]
+    row.progress_json=progress;row.heartbeat_at=utcnow();row.updated_at=utcnow();session.commit();return {"accepted":True}
+@app.post(P+"/worker/jobs/{job_id}/complete")
+def worker_complete(job_id:str,body:CompletionPayload,session:Session=Depends(get_session),_:dict=Depends(worker_auth)):
+    row=_job(session,job_id)
+    if row.status not in {"running","cancel_requested"}:raise HTTPException(409,detail="Job is not active")
+    row.result_json=body.result;row.status="completed";row.error=None;row.updated_at=utcnow()
+    if body.result.get("search_algorithm")=="adaptive":row.algorithm="adaptive"
+    architecture_records={}
+    for item in body.result.get("evaluations",[]):
+        if item.get("genome"):
+            architecture_records[item.get("architecture_id")]=item
+    for architecture_id,item in architecture_records.items():
+        session.merge(ArchitectureRecord(id=f"{job_id}:{architecture_id}",experiment_id=job_id,genome_json=item["genome"],metrics_json=item.get("metrics") or {},status=item.get("status","unknown"),generation=item.get("generation"),lineage_json=(body.result.get("architecture_lineage") or {}).get(architecture_id,{})))
+    session.commit();return experiment_json(row,True)
+@app.post(P+"/worker/jobs/{job_id}/fail")
+def worker_fail(job_id:str,body:FailurePayload,session:Session=Depends(get_session),_:dict=Depends(worker_auth)):
+    row=_job(session,job_id);row.status="failed";row.error=body.error;row.updated_at=utcnow();session.commit();return experiment_json(row)
+@app.post(P+"/worker/jobs/{job_id}/cancelled")
+def worker_cancelled(job_id:str,session:Session=Depends(get_session),_:dict=Depends(worker_auth)):
+    row=_job(session,job_id);row.status="cancelled";row.updated_at=utcnow();session.commit();return experiment_json(row)
+@app.post(P+"/worker/jobs/{job_id}/artifacts/{filename}")
+async def worker_artifact(job_id:str,filename:str,file:UploadFile=File(...),session:Session=Depends(get_session),_:dict=Depends(worker_auth)):
+    row=_job(session,job_id)
+    if row.status not in {"running","cancel_requested"}:raise HTTPException(409,detail="Job is not active")
+    if Path(filename).name!=filename or filename in {".",".."} or Path(filename).suffix.lower() not in {".pt",".json",".onnx",".svg",".png",".txt"}:raise HTTPException(400,detail="Unsupported artifact name or type")
+    data=await file.read(512*1024*1024+1)
+    if len(data)>512*1024*1024:raise HTTPException(413,detail="Artifact exceeds 512 MiB")
+    root=Path(os.getenv("EVOLVE_ARTIFACT_DIR","artifacts")).resolve()/"api-runs"/job_id
+    root.mkdir(parents=True,exist_ok=True);target=root/filename;target.write_bytes(data)
+    return {"filename":filename,"size_bytes":len(data),"uri":str(target)}
+@app.get(P+"/experiments/{experiment_id}/export")
+def export_model(experiment_id:str,format:str="pytorch",session:Session=Depends(get_session),user=Depends(current_user)):
+    if format not in {"pytorch","onnx"}:raise HTTPException(422,detail="format must be pytorch or onnx")
+    row=owned(session,experiment_id,user);artifacts=(row.result_json or {}).get("artifacts") or {};key="best_checkpoint" if format=="pytorch" else "best_onnx"
+    if row.status!="completed" or not artifacts.get(key):raise HTTPException(404,detail="Requested model export is unavailable")
+    path=Path(artifacts[key]).resolve();root=Path(os.getenv("EVOLVE_ARTIFACT_DIR","artifacts")).resolve()
+    if root not in path.parents or not path.is_file():raise HTTPException(404,detail="Model artifact is unavailable")
+    return FileResponse(path,filename=path.name)
+@app.post(P+"/inference/{experiment_id}")
+async def inference(experiment_id:str,file:UploadFile=File(...),session:Session=Depends(get_session),user=Depends(current_user)):
+    row=owned(session,experiment_id,user);result=row.result_json or {};artifacts=result.get("artifacts") or {}
+    checkpoint=Path(artifacts.get("best_checkpoint",""));genome_file=Path(artifacts.get("best_architecture",""))
+    artifact_root=Path(os.getenv("EVOLVE_ARTIFACT_DIR","artifacts")).resolve()
+    if row.status!="completed" or artifact_root not in checkpoint.resolve().parents or artifact_root not in genome_file.resolve().parents or not checkpoint.is_file() or not genome_file.is_file():raise HTTPException(404,detail="Inference model is unavailable")
+    data=await file.read(12*1024*1024+1)
+    if len(data)>12*1024*1024:raise HTTPException(413,detail="Image exceeds 12 MiB")
+    if file.content_type not in {"image/jpeg","image/png","image/webp","image/bmp"}:raise HTTPException(415,detail="Upload a JPEG, PNG, WebP, or BMP image")
+    try:
+        import io,json,torch
+        from PIL import Image
+        from ..nas.builder import build_model
+        from ..nas.genome import Genome
+        genome=Genome.from_dict(json.loads(genome_file.read_text(encoding="utf-8")));height,width=genome.input_shape[1:]
+        with Image.open(io.BytesIO(data)) as image:image=image.convert("RGB").resize((width,height))
+        tensor=torch.frombuffer(bytearray(image.tobytes()),dtype=torch.uint8).reshape(height,width,3).permute(2,0,1).float()[None]/255
+        model=build_model(genome);state=torch.load(checkpoint,map_location="cpu",weights_only=False);model.load_state_dict(state.get("state_dict",state));model.eval()
+        with torch.inference_mode():scores=torch.softmax(model(tensor),1)[0].tolist()
+        classes=(result.get("dataset") or {}).get("classes",[])
+        return {"predictions":[{"class_name":classes[i] if i<len(classes) else str(i),"score":score,"metric_kind":"raw_softmax_score"} for i,score in sorted(enumerate(scores),key=lambda pair:pair[1],reverse=True)],"calibrated":False,"warning":"Raw softmax scores are not calibrated probabilities."}
+    except ImportError as exc:raise HTTPException(503,detail="Model inference is unavailable in the lightweight API image; build the PyTorch-enabled API image to enable it") from exc
+    except Exception as exc:raise HTTPException(422,detail=f"Inference failed: {type(exc).__name__}")
+@app.get(P+"/research/algorithms")
+def algorithm_catalog(user=Depends(current_user)):
+    return {"items":[{"id":"random_search","multi_objective":False},{"id":"genetic_algorithm","multi_objective":False},{"id":"hill_climbing","multi_objective":False},{"id":"simulated_annealing","multi_objective":False},{"id":"nsga2","multi_objective":True}]}

@@ -1,0 +1,48 @@
+experiment:
+  name: phase1_nas_demo
+  seed: 42
+  output: experiments
+
+dataset:
+  name: synthetic-smoke
+  path: null
+  input_shape: [3, 32, 32]
+  num_classes: 3
+  batch_size: 32
+  num_workers: 0
+  validation_fraction: 0.15
+  test_fraction: 0.15
+  augmentation:
+    horizontal_flip: false
+
+architecture:
+  min_conv: 1
+  max_conv: 3
+  max_genome_layers: 24
+  max_channels: 128
+  max_hidden_width: 256
+
+training:
+  epochs: 1
+  learning_rate: 0.001
+  weight_decay: 0.0
+  optimizer: adam
+  early_stopping_patience: 3
+  min_delta: 0.0
+  monitor: validation_loss
+  max_batches: null
+
+search:
+  algorithm: genetic_algorithm
+  population_size: 4
+  generations: 2
+  mutation_rate: 0.3
+  crossover_rate: 0.7
+  elite_count: 1
+  evaluation_budget: 8
+  target_accuracy: null
+  time_budget_seconds: null
+  selection: tournament
+
+hardware:
+  device: auto
