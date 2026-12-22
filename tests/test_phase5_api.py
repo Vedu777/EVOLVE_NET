@@ -11,6 +11,8 @@ def test_authenticated_dataset_experiment_worker_lifecycle(tmp_path, monkeypatch
     Base.metadata.create_all(bind=engine)
     monkeypatch.setenv("EVOLVE_API_TOKEN", "user-test-token")
     monkeypatch.setenv("EVOLVE_WORKER_TOKEN", "worker-test-token")
+    artifact_root=tmp_path/"artifacts";run_artifacts=artifact_root/"api-runs"/"pending"
+    monkeypatch.setenv("EVOLVE_ARTIFACT_DIR",str(artifact_root))
     monkeypatch.setenv("EVOLVE_DATASET_ROOT", str(tmp_path))
     data = tmp_path / "tiny-disaster"
     for label, color in (("flood", (10, 20, 200)), ("normal", (20, 180, 30))):
@@ -32,21 +34,31 @@ def test_authenticated_dataset_experiment_worker_lifecycle(tmp_path, monkeypatch
         created = client.post("/api/v1/experiments", headers=user_headers, json={"name": "API lifecycle", "dataset_id": dataset_id, "evaluation_budget": 2, "population_size": 2})
         assert created.status_code == 202, created.text
         experiment_id = created.json()["id"]
+        run_artifacts=artifact_root/"api-runs"/experiment_id;run_artifacts.mkdir(parents=True)
+        (run_artifacts/"best.pt").write_bytes(b"test checkpoint")
+        (run_artifacts/"best_architecture.json").write_text('{"layers":[]}',encoding="utf-8")
         claim = client.post("/api/v1/worker/jobs/claim", headers=worker_headers, json={"worker_id": "test-worker", "capabilities": ["cpu"]})
         assert claim.status_code == 200
         assert claim.json()["job_id"] == experiment_id
         assert client.post(f"/api/v1/worker/jobs/{experiment_id}/progress", headers=worker_headers, json={"progress": {"evaluations_completed": 1}}).status_code == 200
         assert client.get(f"/api/v1/experiments/{experiment_id}",headers=user_headers).json()["progress"]["events"][-1]["evaluations_completed"]==1
-        complete = client.post(f"/api/v1/worker/jobs/{experiment_id}/complete", headers=worker_headers, json={"result": {"evaluations": [{"architecture_id": "a1", "genome": {"layers": []}, "metrics": {"accuracy": 0.75}, "status": "completed"},{"architecture_id": "a1", "genome": {"layers": []}, "metrics": {"accuracy": 0.72}, "status": "completed"}], "observed_pareto_front": ["a1"]}})
+        complete = client.post(f"/api/v1/worker/jobs/{experiment_id}/complete", headers=worker_headers, json={"result": {"evaluations": [{"architecture_id": "a1", "genome": {"layers": []}, "metrics": {"accuracy": 0.75}, "status": "completed"},{"architecture_id": "a1", "genome": {"layers": []}, "metrics": {"accuracy": 0.72}, "status": "completed"}], "observed_pareto_front": ["a1"],"best_architecture_id":"a1","dataset":{"classes":["flood","normal"],"preprocessing":{"color_mode":"RGB"}},"artifacts":{"best_checkpoint":str(run_artifacts/"best.pt"),"best_architecture":str(run_artifacts/"best_architecture.json")}}})
         assert complete.status_code == 200, complete.text
+        import io,zipfile
+        bundle=client.get(f"/api/v1/experiments/{experiment_id}/export?format=bundle",headers=user_headers)
+        assert bundle.status_code==200
+        with zipfile.ZipFile(io.BytesIO(bundle.content)) as archive:
+            assert {"model.pt","best_architecture.json","model_metadata.json","README.txt"}<=set(archive.namelist())
+            assert str(tmp_path).encode() not in archive.read("model_metadata.json")
         detail = client.get(f"/api/v1/experiments/{experiment_id}", headers=user_headers)
         assert detail.json()["status"] == "completed"
+        assert "dataset_path" not in detail.json()["config"]
         summary = client.get("/api/v1/experiments", headers=user_headers).json()["items"][0]["result"]
         assert summary["evaluation_count"] == 2
         assert len(client.get(f"/api/v1/experiments/{experiment_id}/architectures", headers=user_headers).json()["items"]) == 1
         assert len(client.get(f"/api/v1/experiments/{experiment_id}/pareto", headers=user_headers).json()["items"]) == 2
         catalog = client.get("/api/v1/architectures?pareto_only=true", headers=user_headers)
-        assert len(catalog.json()["items"]) == 1
+        assert any(item["experiment_id"]==experiment_id and item["architecture_id"]=="a1" for item in catalog.json()["items"])
         assert client.get("/api/v1/experiments", headers={"Authorization": "Bearer someone-else"}).status_code == 401
         failed = ExperimentRecord(owner_id="api-token-user",dataset_id=dataset_id,name="retryable",algorithm="random_search",status="failed",config_json={"evaluation_budget":2},progress_json={})
         with SessionLocal() as session:

@@ -96,6 +96,18 @@ python -m backend.app.main --dataset my_images --output experiments --population
 
 The React/TypeScript application is the single EVOLVE-NET dashboard for experiment management and research analytics. It includes strategy comparisons, adaptive/surrogate analysis, robustness and calibration, experiment detail, Pareto views, and JSON/CSV report downloads. FastAPI is the shared data and orchestration API. NAS jobs execute in a separate Python worker on the machine that has the dataset and suitable CPU/GPU; the browser application does not train models.
 
+### User dataset uploads and experiment setup
+
+The Dataset Laboratory accepts ZIP files containing image-folder classification data. A ZIP may contain class folders directly, or all three official `train` / `validation` / `test` folders (with class folders beneath each); one enclosing dataset folder is also accepted. The API checks archive paths, compressed and extracted size, entry count, file formats, image readability, class folders, duplicate groups, and split layout before registering it. Uploaded image files live in a persistent Docker named volume `user_datasets`, while the database stores their metadata and owner. The worker mounts that same volume read-only and lazily decodes images during training.
+
+Upload defaults are 512 MiB per ZIP, 2 GiB expanded content, 20,000 ZIP entries, and 20 GiB total uploaded data per user. Change these limits with `EVOLVE_DATASET_UPLOAD_MAX_BYTES`, `EVOLVE_DATASET_EXTRACT_MAX_BYTES`, `EVOLVE_DATASET_MAX_FILES`, and `EVOLVE_USER_DATASET_QUOTA_BYTES` in `.env`. Do not delete the `user_datasets` volume when removing/rebuilding containers if uploaded datasets need to persist. Dataset records cannot be deleted after they are referenced by saved experiments; rename remains available.
+
+For unpartitioned image folders, the experiment wizard sets validation/test percentages, seed, and stratification (training uses the remainder). Validation guides search; the test split is evaluated only after selection. The existing runner supports CPU/CUDA/automatic execution, objectives, NSGA-II multi-objective search, and hard upper bounds on parameters, measured latency, model bytes, CUDA memory, and FLOPs. Hardware shown is the connected worker that performs the measurements; alternate target-device simulation, per-algorithm mutation/cooling controls, maximum wall-time cutoff, and repeated independent runs are not currently provided by the engine. CUDA memory objectives/limits require explicit CUDA execution. The 10-batch option is labeled as a smoke-test cap.
+
+Dataset and experiment APIs enforce owner IDs. In a multi-user deployment, configure Supabase Auth so every user has a distinct verified Supabase session. The local `EVOLVE_API_TOKEN` is a shared development identity and must not be used as separate user credentials. Uploaded file progress is shown in the browser; extraction, validation, and registration complete synchronously in the upload request, which returns the saved dataset summary or a specific validation error.
+
+Key dataset endpoints are `POST /api/v1/datasets/upload?name=...`, `GET /api/v1/datasets`, `GET /api/v1/datasets/{id}`, `PUT /api/v1/datasets/{id}`, and `DELETE /api/v1/datasets/{id}`. Existing experiment, worker, result, Pareto, export, and inference routes remain the same. FastAPI OpenAPI docs are available at `/docs`.
+
 Install the API and analytics dependencies in the same virtual environment:
 
 ```powershell

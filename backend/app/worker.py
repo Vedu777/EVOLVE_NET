@@ -18,7 +18,7 @@ def run_worker(api_url=None,token=None,worker_id=None,poll_seconds=4.0,once=Fals
     worker_id=worker_id or os.getenv("EVOLVE_WORKER_ID",socket.gethostname())
     headers={"X-Worker-Token":token};client=httpx.Client(base_url=api_url,headers=headers,timeout=30.0)
     while True:
-        response=client.post("/api/v1/worker/jobs/claim",json={"worker_id":worker_id,"capabilities":_capabilities()})
+        response=client.post("/api/v1/worker/jobs/claim",json={"worker_id":worker_id,"capabilities":_capabilities(),"hardware":_hardware_info()})
         if response.status_code==204:
             if once:return False
             time.sleep(poll_seconds);continue
@@ -35,6 +35,18 @@ def run_worker(api_url=None,token=None,worker_id=None,poll_seconds=4.0,once=Fals
 def _capabilities():
     import torch
     return ["cpu"]+( ["cuda"] if torch.cuda.is_available() else [])
+
+def _hardware_info():
+    import platform,torch
+    info={"cpu_name":platform.processor() or platform.machine(),"cuda_available":torch.cuda.is_available()}
+    try:
+        import psutil
+        info["system_memory_bytes"]=int(psutil.virtual_memory().total)
+    except ImportError:pass
+    if torch.cuda.is_available():
+        props=torch.cuda.get_device_properties(0)
+        info.update(gpu_name=props.name,gpu_memory_bytes=int(props.total_memory),cuda_version=torch.version.cuda)
+    return info
 
 
 def _json_safe(value):
@@ -59,6 +71,8 @@ def _execute_job(client,job):
         dataset,metadata=image_folder_dataset(root,image_size,seed=int(config["seed"]))
         split_indices=None
     metadata.update({key:value for key,value in dataset_meta.items() if key in ("dataset_fingerprint","description","partitioned")})
+    metadata.pop("source",None)
+    for partition in (metadata.get("official_partitions") or {}).values():partition.pop("path",None)
     external_id=job["job_id"]
     run_output=Path(os.getenv("EVOLVE_EXPERIMENT_DIR","experiments"))/"api-runs"/external_id
     artifact_root=Path(os.getenv("EVOLVE_ARTIFACT_DIR","artifacts"))/"api-runs"/external_id
@@ -85,6 +99,10 @@ def _execute_job(client,job):
         seed=int(config["seed"]),population_size=int(config["population_size"]),generations=int(config["generations"]),
         epochs=int(config["epochs"]),batch_size=int(config["batch_size"]),device=config["device"],
         max_batches=config.get("max_batches"),
+        validation_fraction=float(config.get("validation_fraction",.15)),
+        test_fraction=float(config.get("test_fraction",.15)),
+        stratified_split=bool(config.get("stratified_split",True)),
+        constraints=config.get("constraints") or {},
         evaluation_budget=int(config["evaluation_budget"]),algorithm=algorithm,objectives=config["objectives"],
         input_shape=(3,*image_size),num_classes=int(metadata["num_classes"]),max_depth=int(config["max_depth"]),
         max_channels=int(config["max_channels"]),max_width=int(config["max_width"]),
@@ -110,11 +128,18 @@ def _execute_job(client,job):
                 "activation_options":["relu","gelu"],"dropout_rates":[0.0,0.2]},
             "objectives":config["objectives"],"algorithms":["genetic_algorithm","random_search",
                 "hill_climbing","simulated_annealing","nsga2"],
-            "training":{"epochs":config["epochs"],"batch_size":config["batch_size"],"max_batches":config.get("max_batches")},
+            "training":{"epochs":config["epochs"],"batch_size":config["batch_size"],"max_batches":config.get("max_batches"),
+                "validation_fraction":config.get("validation_fraction",.15),"test_fraction":config.get("test_fraction",.15)},
+            "split":{"validation_fraction":config.get("validation_fraction",.15),"test_fraction":config.get("test_fraction",.15),"seed":config["seed"]},
+            "constraints":config.get("constraints",{}),
             "hardware":{"device":config["device"]}}
         adaptive_options={"input_shape":(3,*image_size),"num_classes":int(metadata["num_classes"]),
             "max_depth":int(config["max_depth"]),"max_channels":int(config["max_channels"]),
             "max_width":int(config["max_width"]),"objectives":config["objectives"],
+            "validation_fraction":float(config.get("validation_fraction",.15)),
+            "test_fraction":float(config.get("test_fraction",.15)),
+            "stratified_split":bool(config.get("stratified_split",True)),
+            "constraints":config.get("constraints") or {},
             "architecture_memory_path":os.getenv("EVOLVE_ARCHITECTURE_MEMORY"),
             "memory_reuse_ratio":float(config.get("memory_reuse_ratio",0)),
             "surrogate_model_path":os.getenv("EVOLVE_SURROGATE_MODEL_PATH") if config.get("surrogate_candidate_pool_size") else None,

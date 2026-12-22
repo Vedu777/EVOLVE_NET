@@ -54,7 +54,7 @@ def _allocate_class_counts(count, fractions):
     return result
 
 
-def split_indices(dataset, validation_fraction=.15, test_fraction=.15, seed=0):
+def split_indices(dataset, validation_fraction=.15, test_fraction=.15, seed=0, stratified=True):
     labels = _labels_for(dataset)
     size = len(labels)
     if size != len(dataset): raise ValueError(f"Dataset has {len(dataset)} samples but {size} labels")
@@ -62,10 +62,17 @@ def split_indices(dataset, validation_fraction=.15, test_fraction=.15, seed=0):
     if validation_fraction < 0 or test_fraction < 0 or validation_fraction+test_fraction >= 1:
         raise ValueError("Validation and test fractions must be nonnegative and sum to less than one")
     fractions = (1-validation_fraction-test_fraction, validation_fraction, test_fraction)
-    groups = {}
-    for index, label in enumerate(labels): groups.setdefault(label, []).append(index)
     rng = random.Random(seed)
     split_lists = [[], [], []]
+    if not stratified:
+        indices=list(range(size));rng.shuffle(indices)
+        counts=_allocate_class_counts(size,fractions)
+        if counts is None: raise ValueError("Dataset is too small for the requested splits")
+        cursor=0
+        for target,count in zip(split_lists,counts):target.extend(indices[cursor:cursor+count]);cursor+=count
+        return tuple(split_lists)
+    groups = {}
+    for index, label in enumerate(labels): groups.setdefault(label, []).append(index)
     insufficient = []
     for label, indices in sorted(groups.items(), key=lambda item: str(item[0])):
         counts = _allocate_class_counts(len(indices), fractions)
@@ -85,11 +92,11 @@ def split_indices(dataset, validation_fraction=.15, test_fraction=.15, seed=0):
 
 
 def make_loaders(dataset, batch_size=32, validation_fraction=.15, test_fraction=.15,
-                 seed=0, num_workers=0, horizontal_flip=False, split_indices_override=None):
+                 seed=0, num_workers=0, horizontal_flip=False, split_indices_override=None, stratified=True):
     if batch_size < 1: raise ValueError("batch_size must be positive")
     if num_workers < 0: raise ValueError("num_workers cannot be negative")
     if split_indices_override is None:
-        train, val, test=split_indices(dataset, validation_fraction, test_fraction, seed)
+        train, val, test=split_indices(dataset, validation_fraction, test_fraction, seed, stratified=stratified)
     else:
         train, val, test=(list(part) for part in split_indices_override)
         all_indices=train+val+test
@@ -168,7 +175,7 @@ def image_folder_dataset(root, image_size=(32, 32), *, class_names=None,
     samples=[]; class_counts={}; source_class_counts={}
     sampler=random.Random(int(seed))
     for label, name in enumerate(classes):
-        files=sorted(p for p in (root/name).rglob("*") if p.suffix.lower() in {".jpg", ".jpeg", ".png", ".bmp", ".webp"})
+        files=sorted(p for p in (root/name).rglob("*") if p.suffix.lower() in {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"})
         if not files: raise ValueError(f"Class folder '{name}' is empty or contains no supported images")
         source_class_counts[name]=len(files)
         if max_samples_per_class is not None and len(files) > int(max_samples_per_class):

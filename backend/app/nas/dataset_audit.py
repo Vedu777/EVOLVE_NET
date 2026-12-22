@@ -29,7 +29,7 @@ def inspect_image_folder(path, *, hash_images=True, max_representatives=4):
     roots=partitions if partitioned else {"all":root}
     classes=sorted({item.name for split_root in roots.values() for item in split_root.iterdir() if item.is_dir()})
     if not classes: raise ValueError("Dataset must contain one directory per class")
-    all_paths=[];counts={};dims=[];corrupt=[];hash_paths=defaultdict(list);total_bytes=0
+    all_paths=[];counts={};dims=[];formats=Counter();corrupt=[];hash_paths=defaultdict(list);total_bytes=0
     partition_counts={}
     digest=hashlib.sha256()
     for split_name,split_root in roots.items():
@@ -45,6 +45,7 @@ def inspect_image_folder(path, *, hash_images=True, max_representatives=4):
                         im.verify()
                     with Image.open(item) as im:
                         dims.append((int(im.width),int(im.height),im.mode))
+                    formats[item.suffix.lower()]+=1
                     stat=item.stat();total_bytes+=stat.st_size
                     rel=item.relative_to(root).as_posix()
                     digest.update(rel.encode());digest.update(str(stat.st_size).encode())
@@ -70,10 +71,15 @@ def inspect_image_folder(path, *, hash_images=True, max_representatives=4):
     if corrupt:warnings.append(f"{len(corrupt)} corrupt or unreadable image(s)")
     if cross_split_duplicates:warnings.append(f"{len(cross_split_duplicates)} exact-duplicate group(s) cross split boundaries")
     if not partitioned:warnings.append("No official train/validation/test folders found; runner must create seeded stratified splits")
+    if partitioned:
+        missing_partitions={split:[name for name,count in values.items() if count==0] for split,values in partition_counts.items()}
+        missing_partitions={split:names for split,names in missing_partitions.items() if names}
+        if missing_partitions:warnings.append("Every official split must contain images for every class: "+str(missing_partitions))
     if len(classes)<2:warnings.append("Classification requires at least two classes")
     empty_classes=[name for name,count in class_counts.items() if count==0]
     if empty_classes:warnings.append("Empty class folders: "+", ".join(empty_classes))
-    ok=bool(total and len(classes)>=2 and not corrupt and not empty_classes)
+    ok=bool(total and len(classes)>=2 and not corrupt and not empty_classes and
+        (not partitioned or not any(count==0 for values in partition_counts.values() for count in values.values())))
     return {"name":root.name,"path":str(root),"dataset_fingerprint":digest.hexdigest(),
         "fingerprint_protocol":"sha256 over relative paths, file sizes, and (when enabled) per-image sha256",
         "fingerprint_includes_image_hashes":bool(hash_images),"num_samples":total,"num_classes":len(classes),
@@ -86,8 +92,9 @@ def inspect_image_folder(path, *, hash_images=True, max_representatives=4):
             "width_mean":statistics.mean(d[0] for d in dims) if dims else None,
             "height_mean":statistics.mean(d[1] for d in dims) if dims else None,
             "modes":dict(Counter(d[2] for d in dims))},
+        "image_format_counts":dict(formats),
         "size_bytes":total_bytes,"corrupt_images":corrupt,"corrupt_image_count":len(corrupt),
         "exact_duplicate_groups":duplicates,"exact_duplicate_group_count":len(duplicates),
         "cross_partition_duplicate_groups":cross_split_duplicates,
         "representative_images":representatives,"validation_status":"valid" if ok else "invalid",
-        "warnings":warnings,"description":"AIDERv2 aerial disaster scene classification: earthquake, flood, wildfire/fire, and normal scenes."}
+        "warnings":warnings,"description":"Image-folder classification dataset; class names are taken from the subfolder names."}

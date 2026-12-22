@@ -31,6 +31,7 @@ def run_experiment(*, dataset_path=None, dataset_name=None, experiment_name=None
                    output="experiments", artifact_root=None, seed=0, population_size=4, generations=2,
                    epochs=1, batch_size=32, device="auto", max_batches=None,
                    validation_fraction=.15, test_fraction=.15, num_workers=0,
+                   stratified_split=True,
                    horizontal_flip=False, learning_rate=.001, weight_decay=0.0,
                    optimizer="adam", patience=3, min_delta=0.0,
                    monitor="validation_loss", min_conv=1, max_conv=3,
@@ -106,7 +107,7 @@ def run_experiment(*, dataset_path=None, dataset_name=None, experiment_name=None
     (train_loader, val_loader, test_loader), split=make_loaders(
         dataset,batch_size=batch_size,validation_fraction=validation_fraction,
         test_fraction=test_fraction,seed=seed if split_seed is None else split_seed,num_workers=num_workers,
-        horizontal_flip=horizontal_flip,split_indices_override=dataset_split_indices)
+        horizontal_flip=horizontal_flip,split_indices_override=dataset_split_indices,stratified=stratified_split)
     memory=None; memory_provenance=None
     imported_candidates=list(initial_candidate_genomes or ())
     if architecture_memory_path:

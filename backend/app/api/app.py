@@ -1,6 +1,7 @@
 """EVOLVE-NET HTTP API. NAS execution stays in the existing engine/worker."""
 from __future__ import annotations
-import os, uuid
+import os, uuid, shutil
+import io, json, zipfile
 from datetime import timedelta
 from pathlib import Path
 from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Response, UploadFile
@@ -12,16 +13,22 @@ from ..database import get_session
 from ..db_models import ArchitectureRecord, DatasetRecord, ExperimentRecord, utcnow
 from ..nas.dataset_audit import inspect_image_folder
 from ..nas.objectives import resolve_objectives
-from .schemas import CompletionPayload, DatasetRegister, ExperimentCreate, FailurePayload, ProgressUpdate, WorkerClaim
+from .schemas import CompletionPayload, DatasetRegister, DatasetRename, ExperimentCreate, FailurePayload, ProgressUpdate, WorkerClaim
+from ..nas.dataset_upload import compact_dataset_metadata, store_uploaded_zip
 from .security import current_user, worker_identity
 
 app=FastAPI(title="EVOLVE-NET API",version="1.0.0",description="Experiment management and research analytics. Searches run on compute workers.")
 origins=[v.strip() for v in os.getenv("EVOLVE_CORS_ORIGINS","http://localhost:5173,http://127.0.0.1:5173").split(",") if v.strip()]
-app.add_middleware(CORSMiddleware,allow_origins=origins,allow_credentials=True,allow_methods=["GET","POST","PATCH","OPTIONS"],allow_headers=["Authorization","Content-Type","X-Worker-Token"])
+app.add_middleware(CORSMiddleware,allow_origins=origins,allow_credentials=True,allow_methods=["GET","POST","PUT","PATCH","DELETE","OPTIONS"],allow_headers=["Authorization","Content-Type","X-Worker-Token"])
 P="/api/v1"
+WORKER_STATUS={"hardware":{},"worker_id":None,"last_seen":None}
 
 def uid(user): return user["sub"]
 def dataset_root(): return Path(os.getenv("EVOLVE_DATASET_ROOT","datasets")).resolve()
+def redact_private_paths(value):
+    if isinstance(value,dict):return {key:redact_private_paths(item) for key,item in value.items() if key not in {"path","source","dataset_path"} and not key.endswith("_path")}
+    if isinstance(value,list):return [redact_private_paths(item) for item in value]
+    return value
 def safe_dataset_path(raw):
     root=dataset_root();path=Path(raw)
     if not path.is_absolute():path=root/path
@@ -29,12 +36,22 @@ def safe_dataset_path(raw):
     if path!=root and root not in path.parents:raise HTTPException(400,detail="Dataset path must stay under EVOLVE_DATASET_ROOT")
     if not path.is_dir():raise HTTPException(404,detail="Dataset folder not found")
     return path
-def dataset_json(row):return {"id":row.id,"name":row.name,"path":row.path,"metadata":row.metadata_json,"created_at":row.created_at}
+def dataset_json(row):
+    metadata=redact_private_paths(row.metadata_json or {})
+    return {"id":row.id,"name":row.name,"metadata":metadata,"created_at":row.created_at}
+def user_dataset_root():return Path(os.getenv("EVOLVE_USER_DATASET_ROOT",str(Path(os.getenv("EVOLVE_ARTIFACT_DIR","artifacts")).resolve().parent/"user-datasets"))).resolve()
 def experiment_json(row,full=False):
-    result={"id":row.id,"name":row.name,"dataset_id":row.dataset_id,"algorithm":row.algorithm,"status":row.status,"config":row.config_json,"progress":row.progress_json,"error":row.error,"cancel_requested":bool(row.cancel_requested),"created_at":row.created_at,"updated_at":row.updated_at}
-    if full:result["result"]=row.result_json
+    error=row.error
+    dataset_path=(row.config_json or {}).get("dataset_path")
+    if error and dataset_path:error=error.replace(str(dataset_path),"<dataset>")
+    result={"id":row.id,"name":row.name,"dataset_id":row.dataset_id,"algorithm":row.algorithm,"status":row.status,"config":redact_private_paths(row.config_json or {}),"progress":row.progress_json,"error":error,"cancel_requested":bool(row.cancel_requested),"created_at":row.created_at,"updated_at":row.updated_at}
+    if full:
+        public=redact_private_paths(row.result_json or {})
+        if public.get("artifacts"):
+            public["artifacts"]={key:Path(value).name if isinstance(value,str) else value for key,value in public["artifacts"].items()}
+        result["result"]=public
     elif row.result_json:
-        stored=row.result_json
+        stored=redact_private_paths(row.result_json or {})
         result["result"]={key:stored.get(key) for key in ("best_architecture_id","best_validation_accuracy","dataset","hardware","initial_strategy_decision","strategy_history","transitions","convergence_history") if key in stored}
         result["result"]["evaluation_count"]=len(stored.get("evaluations",[]))
         result["result"]["search_doctor_diagnostics"]=(stored.get("search_doctor_diagnostics") or [])[:50]
@@ -56,7 +73,8 @@ def ready(session:Session=Depends(get_session)):
     return {"status":"ready","database":"connected"}
 @app.get(P+"/config")
 def config(user=Depends(current_user)):
-    return {"schema_version":"evolve-config-1.0","auth_method":user["auth_method"],"algorithms":["random_search","genetic_algorithm","hill_climbing","simulated_annealing","nsga2"],"objectives":["accuracy","loss","latency","model_size","memory","flops","robustness"],"devices":["auto","cpu","cuda"]}
+    worker={"hardware":WORKER_STATUS["hardware"],"last_seen":WORKER_STATUS["last_seen"]}
+    return {"schema_version":"evolve-config-1.1","auth_method":user["auth_method"],"algorithms":["random_search","genetic_algorithm","hill_climbing","simulated_annealing","nsga2"],"objectives":["accuracy","loss","latency","model_size","memory","flops","robustness"],"devices":["auto","cpu","cuda"],"compute_worker":worker}
 
 @app.get(P+"/datasets")
 def list_datasets(session:Session=Depends(get_session),user=Depends(current_user)):
@@ -64,21 +82,53 @@ def list_datasets(session:Session=Depends(get_session),user=Depends(current_user
     return {"items":[dataset_json(row) for row in rows]}
 @app.post(P+"/datasets/inspect")
 def inspect_dataset(body:DatasetRegister,user=Depends(current_user)):
-    try:return inspect_image_folder(safe_dataset_path(body.path))
+    try:
+        report=inspect_image_folder(safe_dataset_path(body.path));return redact_private_paths(compact_dataset_metadata(report))
     except ValueError as exc:raise HTTPException(422,detail=str(exc))
 @app.post(P+"/datasets",status_code=201)
 def register_dataset(body:DatasetRegister,session:Session=Depends(get_session),user=Depends(current_user)):
     root=safe_dataset_path(body.path)
     try:metadata=inspect_image_folder(root)
     except ValueError as exc:raise HTTPException(422,detail=str(exc))
-    if metadata["validation_status"]!="valid":raise HTTPException(422,detail={"message":"Dataset failed validation","report":metadata})
+    if metadata["validation_status"]!="valid":raise HTTPException(422,detail={"message":"Dataset failed validation","report":redact_private_paths(compact_dataset_metadata(metadata))})
     row=DatasetRecord(owner_id=uid(user),name=body.name,path=str(root),metadata_json={**metadata,"description":body.description or metadata.get("description")})
     session.add(row);session.commit();session.refresh(row);return dataset_json(row)
+@app.post(P+"/datasets/upload",status_code=201)
+def upload_dataset(name:str=Query(min_length=1,max_length=200),file:UploadFile=File(...),session:Session=Depends(get_session),user=Depends(current_user)):
+    name=name.strip()
+    if not name:raise HTTPException(422,detail="Dataset name cannot be empty")
+    if not file.filename or Path(file.filename).suffix.lower()!=".zip":raise HTTPException(415,detail="Choose a ZIP archive containing an image-folder classification dataset")
+    try:
+        path,metadata,size=store_uploaded_zip(file.file,uid(user),name,user_dataset_root())
+    except ValueError as exc:raise HTTPException(422,detail=redact_private_paths(exc.args[0]) if exc.args else "Dataset upload validation failed")
+    except OSError as exc:raise HTTPException(507,detail=f"Dataset storage failed: {type(exc).__name__}")
+    row=DatasetRecord(owner_id=uid(user),name=name,path=str(path),metadata_json={**metadata,"description":"Uploaded image-folder classification dataset","storage":"private_upload","upload_size_bytes":size,"processing_status":"ready"})
+    try:
+        session.add(row);session.commit();session.refresh(row)
+    except Exception:
+        session.rollback();shutil.rmtree(path.parent,ignore_errors=True);raise
+    return dataset_json(row)
 @app.get(P+"/datasets/{dataset_id}")
 def get_dataset(dataset_id:str,session:Session=Depends(get_session),user=Depends(current_user)):
     row=session.get(DatasetRecord,dataset_id)
     if row is None or row.owner_id!=uid(user):raise HTTPException(404,detail="Dataset not found")
     return dataset_json(row)
+@app.put(P+"/datasets/{dataset_id}")
+def rename_dataset(dataset_id:str,body:DatasetRename,session:Session=Depends(get_session),user=Depends(current_user)):
+    row=session.get(DatasetRecord,dataset_id)
+    if row is None or row.owner_id!=uid(user):raise HTTPException(404,detail="Dataset not found")
+    row.name=body.name;session.commit();session.refresh(row);return dataset_json(row)
+@app.delete(P+"/datasets/{dataset_id}",status_code=204)
+def delete_dataset(dataset_id:str,session:Session=Depends(get_session),user=Depends(current_user)):
+    row=session.get(DatasetRecord,dataset_id)
+    if row is None or row.owner_id!=uid(user):raise HTTPException(404,detail="Dataset not found")
+    experiments=session.scalars(select(ExperimentRecord).where(ExperimentRecord.dataset_id==dataset_id)).all()
+    if experiments:raise HTTPException(409,detail="This dataset is linked to saved experiments and cannot be deleted")
+    stored=Path(row.path).resolve();upload_root=user_dataset_root()
+    if row.metadata_json.get("storage")=="private_upload":
+        if upload_root not in stored.parents:raise HTTPException(409,detail="Dataset storage path is outside the managed upload area")
+        shutil.rmtree(stored.parent,ignore_errors=True)
+    session.delete(row);session.commit();return Response(status_code=204)
 
 @app.post(P+"/experiments",status_code=202)
 def create_experiment(body:ExperimentCreate,session:Session=Depends(get_session),user=Depends(current_user)):
@@ -87,6 +137,13 @@ def create_experiment(body:ExperimentCreate,session:Session=Depends(get_session)
     try:resolve_objectives(body.objectives)
     except ValueError as exc:raise HTTPException(422,detail=str(exc))
     if body.algorithm!="nsga2" and len(body.objectives)>1:raise HTTPException(422,detail="Multiple objectives require NSGA-II")
+    if "robustness" in body.objectives and not body.phase4_robustness:raise HTTPException(422,detail="Enable robustness evaluation to optimize robustness")
+    cuda_memory_requested="memory" in body.objectives or "peak_cuda_memory_allocated_bytes" in body.constraints
+    if cuda_memory_requested and body.device!="cuda":raise HTTPException(422,detail="CUDA memory objective or limit requires CUDA execution to avoid unavailable measurements")
+    if not dataset.metadata_json.get("partitioned"):
+        active_splits=1+int(body.validation_fraction>0)+int(body.test_fraction>0)
+        small={name:count for name,count in (dataset.metadata_json.get("class_counts") or {}).items() if count<active_splits}
+        if small:raise HTTPException(422,detail={"message":f"Each class needs at least {active_splits} images for the selected data split","classes":small})
     if body.population_size>body.evaluation_budget:raise HTTPException(422,detail="Population size cannot exceed evaluation budget")
     if body.memory_reuse_ratio and not os.getenv("EVOLVE_ARCHITECTURE_MEMORY"):raise HTTPException(422,detail="EVOLVE_ARCHITECTURE_MEMORY must be configured for memory reuse")
     row=ExperimentRecord(id=str(uuid.uuid4()),owner_id=uid(user),dataset_id=dataset.id,name=body.name,algorithm=body.algorithm,status="queued",config_json={**body.model_dump(),"dataset_path":dataset.path},progress_json={"evaluations_completed":0,"evaluation_budget":body.evaluation_budget,"message":"Waiting for a compute worker"})
@@ -154,6 +211,7 @@ def analytics_summary(session:Session=Depends(get_session),user=Depends(current_
 
 @app.post(P+"/worker/jobs/claim")
 def claim_job(body:WorkerClaim,session:Session=Depends(get_session),_:dict=Depends(worker_auth)):
+    WORKER_STATUS.update(worker_id=body.worker_id,hardware=body.hardware,last_seen=utcnow().isoformat())
     lease_seconds=max(60,int(os.getenv("EVOLVE_WORKER_LEASE_SECONDS","3600")))
     stale_before=utcnow()-timedelta(seconds=lease_seconds)
     stale=session.scalars(select(ExperimentRecord).where(ExperimentRecord.status.in_(("running","cancel_requested")),ExperimentRecord.heartbeat_at<stale_before)).all()
@@ -215,8 +273,30 @@ async def worker_artifact(job_id:str,filename:str,file:UploadFile=File(...),sess
     return {"filename":filename,"size_bytes":len(data),"uri":str(target)}
 @app.get(P+"/experiments/{experiment_id}/export")
 def export_model(experiment_id:str,format:str="pytorch",session:Session=Depends(get_session),user=Depends(current_user)):
-    if format not in {"pytorch","onnx"}:raise HTTPException(422,detail="format must be pytorch or onnx")
-    row=owned(session,experiment_id,user);artifacts=(row.result_json or {}).get("artifacts") or {};key="best_checkpoint" if format=="pytorch" else "best_onnx"
+    if format not in {"pytorch","onnx","bundle"}:raise HTTPException(422,detail="format must be pytorch, onnx, or bundle")
+    row=owned(session,experiment_id,user);artifacts=(row.result_json or {}).get("artifacts") or {}
+    if format=="bundle":
+        if row.status!="completed" or not artifacts.get("best_checkpoint") or not artifacts.get("best_architecture"):
+            raise HTTPException(404,detail="A complete model bundle is unavailable")
+        root=Path(os.getenv("EVOLVE_ARTIFACT_DIR","artifacts")).resolve()
+        checkpoint=Path(artifacts["best_checkpoint"]).resolve();architecture=Path(artifacts["best_architecture"]).resolve()
+        if any(root not in path.parents or not path.is_file() for path in (checkpoint,architecture)):
+            raise HTTPException(404,detail="Model bundle artifacts are unavailable")
+        result=row.result_json or {}
+        metadata={"experiment_id":row.id,"experiment_name":row.name,"dataset":result.get("dataset"),
+            "configuration":redact_private_paths(row.config_json or {}),"best_architecture_id":result.get("best_architecture_id"),
+            "validation_metrics":next((item.get("metrics") for item in result.get("evaluations",[])
+                if item.get("architecture_id")==result.get("best_architecture_id")),None),
+            "final_test_metrics":result.get("final_test_metrics"),
+            "files":{"checkpoint":checkpoint.name,"architecture":"best_architecture.json","metadata":"model_metadata.json"}}
+        buffer=io.BytesIO()
+        with zipfile.ZipFile(buffer,"w",zipfile.ZIP_DEFLATED) as archive:
+            archive.write(checkpoint,"model.pt");archive.write(architecture,"best_architecture.json")
+            archive.writestr("model_metadata.json",json.dumps(redact_private_paths(metadata),indent=2,default=str))
+            archive.writestr("README.txt","EVOLVE-NET model bundle. The checkpoint stores trained weights; best_architecture.json defines the network. model_metadata.json includes class labels, preprocessing, and measured metrics. Install the project's PyTorch requirements and use the EVOLVE-NET model builder for inference.\n")
+        return Response(content=buffer.getvalue(),media_type="application/zip",
+            headers={"Content-Disposition":f'attachment; filename="evolve-net-{row.id[:8]}-model-bundle.zip"'})
+    key="best_checkpoint" if format=="pytorch" else "best_onnx"
     if row.status!="completed" or not artifacts.get(key):raise HTTPException(404,detail="Requested model export is unavailable")
     path=Path(artifacts[key]).resolve();root=Path(os.getenv("EVOLVE_ARTIFACT_DIR","artifacts")).resolve()
     if root not in path.parents or not path.is_file():raise HTTPException(404,detail="Model artifact is unavailable")
