@@ -9,6 +9,7 @@ from ..core import configure_logging, seed_everything
 from .builder import build_model
 from .data import image_folder_dataset, make_loaders, tensor_dataset
 from .evaluation import evaluate_model, evaluate_gaussian_noise_robustness
+from .review import build_review, classification_report, collect_predictions
 from .generator import RandomGenerator
 from .genetic_algorithm import GeneticAlgorithm
 from .search import RandomSearch, HillClimbing, SimulatedAnnealing, NSGA2
@@ -32,7 +33,7 @@ def run_experiment(*, dataset_path=None, dataset_name=None, experiment_name=None
                    epochs=1, batch_size=32, device="auto", max_batches=None,
                    validation_fraction=.15, test_fraction=.15, num_workers=0,
                    stratified_split=True,
-                   horizontal_flip=False, learning_rate=.001, weight_decay=0.0,
+                   explain=True, horizontal_flip=False, learning_rate=.001, weight_decay=0.0,
                    optimizer="adam", patience=3, min_delta=0.0,
                    monitor="validation_loss", min_conv=1, max_conv=3,
                    max_channels=128, max_width=256, max_depth=24,
@@ -446,6 +447,14 @@ def run_experiment(*, dataset_path=None, dataset_name=None, experiment_name=None
         state=torch.load(checkpoint,map_location="cpu",weights_only=False)
         best_model.load_state_dict(state["state_dict"])
         test_result=evaluate_model(best_model,test_loader,device)
+        class_names=[str(name) for name in (metadata.get("classes") or range(num_classes))]
+        test_labels,test_probabilities=collect_predictions(best_model,test_loader,device)
+        test_result.update(classification_report(test_labels,test_probabilities.argmax(dim=1),class_names))
+        try:
+            stored["review"]=build_review(best_model,test_loader.dataset,test_labels,test_probabilities,
+                class_names,artifact_dir/"review",seed=seed,explain=explain)
+        except Exception as exc:  # review images are optional and must not fail a finished search
+            stored["review"]={"generated":False,"error":f"{type(exc).__name__}: {exc}"}
         if "robustness" in objectives or "robustness_accuracy" in objectives:
             test_result.update(evaluate_gaussian_noise_robustness(best_model,test_loader,device,
                 noise_std=robustness_noise_std,seed=seed))

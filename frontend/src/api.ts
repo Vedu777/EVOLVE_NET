@@ -26,3 +26,11 @@ export function uploadDataset(file:File,name:string,token:string|undefined,onPro
   })
 }
 export const apiBase=base
+
+export async function apiBlob(path:string, token?:string):Promise<Blob>{
+  const headers=new Headers()
+  if(token) headers.set('Authorization',`Bearer ${token}`)
+  const response=await fetch(`${base}${path}`,{headers})
+  if(!response.ok)throw new ApiError(response.statusText,response.status)
+  return response.blob()
+}

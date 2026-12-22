@@ -9,6 +9,8 @@ import { formatBytes, formatDuration, formatLatency, marginOfError } from './for
 import builderSource from '../components/NewExperiment.tsx?raw'
 import appSource from '../App.tsx?raw'
 import { chartHelp } from './chartHelp'
+import matrixSource from '../components/ConfusionMatrix.tsx?raw'
+import wrongSource from '../components/WrongPredictions.tsx?raw'
 
 const experiment = (test: Record<string, any> | null, config: Record<string, any> = {}, extra: Record<string, any> = {}) => ({
   config: { evaluation_budget: 20, epochs: 3, max_batches: null, phase4_calibration: true, ...config },
@@ -163,9 +165,9 @@ describe('describeGenome', () => {
 
 describe('chart help', () => {
   it('gives every result graph its own explanation', () => {
-    const used = [...appSource.matchAll(/<ChartHint id="(\w+)"/g)].map(match => match[1])
+    const used = [...(appSource + matrixSource + wrongSource).matchAll(/<ChartHint id="(\w+)"/g)].map(match => match[1])
     expect([...used].sort()).toEqual(Object.keys(chartHelp).sort())
     const charts = (appSource.match(/<ResponsiveContainer|<ResponsiveScatter /g) || []).length - 1 // ResponsiveScatter has its own container
-    expect(used.filter(id => id !== 'architecture')).toHaveLength(charts)
+    expect(used.filter(id => !['architecture', 'confusion', 'perClass', 'wrong'].includes(id))).toHaveLength(charts)
   })
 })

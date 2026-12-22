@@ -106,6 +106,7 @@ def _execute_job(client,job):
         evaluation_budget=int(config["evaluation_budget"]),algorithm=algorithm,objectives=config["objectives"],
         input_shape=(3,*image_size),num_classes=int(metadata["num_classes"]),max_depth=int(config["max_depth"]),
         max_channels=int(config["max_channels"]),max_width=int(config["max_width"]),
+        explain=bool(config.get("explain",True)),
         strategy_decision=decision,progress_callback=report_progress,cancellation_check=is_cancelled,
         architecture_memory_path=os.getenv("EVOLVE_ARCHITECTURE_MEMORY"),
         memory_reuse_ratio=float(config.get("memory_reuse_ratio",0)),
@@ -142,6 +143,7 @@ def _execute_job(client,job):
             "constraints":config.get("constraints") or {},
             "architecture_memory_path":os.getenv("EVOLVE_ARCHITECTURE_MEMORY"),
             "memory_reuse_ratio":float(config.get("memory_reuse_ratio",0)),
+            "explain":bool(config.get("explain",True)),
             "surrogate_model_path":os.getenv("EVOLVE_SURROGATE_MODEL_PATH") if config.get("surrogate_candidate_pool_size") else None,
             "surrogate_candidate_pool_size":int(config.get("surrogate_candidate_pool_size",0)),
             "robustness_config":({"enabled":True,"severities":[.2,.5]} if config.get("phase4_robustness") else None),
@@ -182,6 +184,12 @@ def _execute_job(client,job):
         with source.open("rb") as stream:
             uploaded=client.post(f"/api/v1/worker/jobs/{external_id}/artifacts/{filename}",files={"file":(filename,stream,"application/octet-stream")})
         uploaded.raise_for_status();manifest[key]=uploaded.json()["uri"]
+    review=result.get("review") or {}
+    if review.get("generated"):
+        for filename in review.get("files",[]):
+            with (local_artifact/"review"/filename).open("rb") as stream:
+                client.post(f"/api/v1/worker/jobs/{external_id}/artifacts/{filename}",
+                    files={"file":(filename,stream,"application/octet-stream")}).raise_for_status()
     # Local worker paths are not valid on the API host and must not leak into API records.
     for item in result.get("evaluations",[]):
         metrics=item.get("metrics") or {}

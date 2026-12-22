@@ -1,6 +1,6 @@
 # EVOLVE-NET: Usability, Trust and Search-Quality Implementation Plan
 
-Status: Phases 0 and 1 implemented on branch `feat/usability-p1`; later phases are proposed. Scope: image classification only.
+Status: Phases 0, 1 and 2 implemented on branch `feat/usability-p1`; later phases are proposed. Scope: image classification only.
 Goal: make results understandable to a non-expert, make comparisons trustworthy, improve search quality, and harden the platform, without changing the existing look of the UI.
 
 ---
@@ -169,6 +169,13 @@ All backend computations happen on the worker after selection, using the best ch
 - When calibration metrics exist, apply the stored temperature to return calibrated probabilities; keep `calibrated` and `metric_kind` honest.
 - UI (`Inference`): show a "Low confidence, please review" alert and the calibrated/uncalibrated label.
 - Tests: threshold logic, temperature application, no-calibration path.
+
+### Phase 2 as built
+- Review files are served only if listed in the run's `review.files`.
+- Low confidence uses one heuristic (top score under 60% or margin under 20 points), on calibrated scores when available.
+- A fitted temperature pinned at a search bound (0.05 or 20) is ignored as untrustworthy.
+- `explain` is an API option (default on). The Quick preset leaves it on because it takes very little time.
+- No heat maps for correct predictions. The HTML report part of 2.2 belongs to 4.3.
 
 ### Phase 2 acceptance
 - A new run stores a confusion matrix, per-class scores, review images and heat maps, and the UI shows them. Old runs show "Not available".
@@ -448,15 +455,15 @@ Tick each box only after its tests pass and you have checked it by hand.
 - [x] 1.8 "?" explanation beside every existing result graph (coverage test)
 
 ### Phase 2: Evaluation detail
-- [ ] 2.1 Confusion matrix and per-class scores computed after selection; tests with known answers
-- [ ] 2.1 Class-order consistency test across partitions
-- [ ] 2.2 Confusion matrix UI with counts/percent toggle, plain-language sentence and "?" explanation
-- [ ] 2.3 Wrong-prediction thumbnails and JSON generated and uploaded
-- [ ] 2.3 Owner-scoped, path-safe artifact route with tests (including another user and `..`)
-- [ ] 2.3 Wrong-prediction gallery UI with class filter
-- [ ] 2.4 Grad-CAM generation, flag, skip-when-no-conv, UI disclaimer
-- [ ] 2.5 Inference returns confidence, margin, `needs_review`, calibrated probabilities when available
-- [ ] 2.5 Inference page shows low-confidence warning
+- [x] 2.1 Confusion matrix and per-class scores computed after selection; tests with known answers
+- [x] 2.1 Class-order consistency test across partitions
+- [x] 2.2 Confusion matrix UI with counts/percent toggle, plain-language sentence and "?" explanation
+- [x] 2.3 Wrong-prediction thumbnails and JSON generated and uploaded
+- [x] 2.3 Owner-scoped, path-safe artifact route with tests (including another user and `..`)
+- [x] 2.3 Wrong-prediction gallery UI with class filter
+- [x] 2.4 Grad-CAM generation, flag, skip-when-no-conv, UI disclaimer
+- [x] 2.5 Inference returns confidence, margin, `needs_review`, calibrated probabilities when available
+- [x] 2.5 Inference page shows low-confidence warning
 
 ### Phase 2B: Report card for our own trained models
 - [ ] 2B.1 `scripts/evaluate_system_models.py` writes `model_report.json` with artifact hashes; saved models never modified

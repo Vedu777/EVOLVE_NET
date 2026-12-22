@@ -37,6 +37,24 @@ export const chartHelp = {
     read: 'Each dot is one run. For accuracy higher is better; for loss lower is better. The small sideways spread only stops dots from overlapping.',
     caution: 'Do not rank strategies unless the runs used the same dataset and budget and were repeated with several seeds.',
   },
+  confusion: {
+    label: 'Confusion matrix',
+    shows: 'For each true class of the test images, what the model guessed.',
+    read: 'Rows are the true class, columns are the guess. The diagonal is correct answers; any other cell is a mistake. Darker means a bigger share of that row.',
+    caution: 'Counts depend on how many test images each class has. Use the % view to compare classes.',
+  },
+  perClass: {
+    label: 'Scores for each class',
+    shows: 'How well the model does on every class separately.',
+    read: 'Precision: of the images it called this class, how many really were. Recall: of the real images of this class, how many it found. F1 combines the two. Higher is better.',
+    caution: 'With only a few test images in a class these numbers can swing a lot. "n/a" means there was nothing to measure.',
+  },
+  wrong: {
+    label: 'Wrong predictions',
+    shows: 'Test images the model got wrong: its most confident mistakes first, then a random selection.',
+    read: 'Each caption gives the true class, the guess and how sure the model was. Heat maps colour the regions that pushed it towards its guess (red is strongest).',
+    caution: 'Images are shown at the small size the model sees. Heat maps are a hint, not proof of why it decided.',
+  },
 } satisfies Record<string, ChartHelp>
 
 export type ChartId = keyof typeof chartHelp

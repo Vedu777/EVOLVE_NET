@@ -1,5 +1,6 @@
 """EVOLVE-NET HTTP API. NAS execution stays in the existing engine/worker."""
 from __future__ import annotations
+import math
 import os, uuid, shutil
 import io, json, zipfile
 from datetime import timedelta
@@ -330,6 +331,28 @@ def export_model(experiment_id:str,format:str="pytorch",session:Session=Depends(
     path=Path(artifacts[key]).resolve();root=Path(os.getenv("EVOLVE_ARTIFACT_DIR","artifacts")).resolve()
     if root not in path.parents or not path.is_file():raise HTTPException(404,detail="Model artifact is unavailable")
     return FileResponse(path,filename=path.name)
+def usable_temperature(calibration):
+    """Fitted temperature, or None when missing or pinned at a search bound (too little evidence to trust)."""
+    fit=(calibration or {}).get("calibration_fit") or {}
+    temperature=float(fit.get("temperature") or 0)
+    if not str(fit.get("status","")).startswith("fitted") or not 0.0501<temperature<19.99:return None
+    return temperature
+def review_thresholds(scores):
+    """Heuristic low-confidence rule on the sorted class scores."""
+    ordered=sorted(scores,reverse=True)
+    top=ordered[0];margin=top-ordered[1] if len(ordered)>1 else top
+    entropy=-sum(value*math.log(value) for value in ordered if value>0)
+    return {"top_confidence":top,"margin":margin,"entropy":entropy,"needs_review":top<0.6 or margin<0.2,
+        "review_rule":"Heuristic: flagged when the top score is under 60% or within 20 points of the runner-up."}
+@app.get(P+"/experiments/{experiment_id}/artifacts/{filename}")
+def review_artifact(experiment_id:str,filename:str,session:Session=Depends(get_session),user=Depends(current_user)):
+    row=owned(session,experiment_id,user);listed=((row.result_json or {}).get("review") or {}).get("files") or []
+    missing=HTTPException(404,detail="Artifact is unavailable")
+    if filename not in listed or Path(filename).name!=filename or Path(filename).suffix.lower() not in {".png",".json"}:raise missing
+    folder=Path(os.getenv("EVOLVE_ARTIFACT_DIR","artifacts")).resolve()/"api-runs"/row.id
+    path=(folder/filename).resolve()
+    if path.parent!=folder or not path.is_file():raise missing
+    return FileResponse(path,headers={"Cache-Control":"private, max-age=3600"})
 @app.post(P+"/inference/{experiment_id}")
 async def inference(experiment_id:str,file:UploadFile=File(...),session:Session=Depends(get_session),user=Depends(current_user)):
     row=owned(session,experiment_id,user);result=row.result_json or {};artifacts=result.get("artifacts") or {}
@@ -348,9 +371,12 @@ async def inference(experiment_id:str,file:UploadFile=File(...),session:Session=
         with Image.open(io.BytesIO(data)) as image:image=image.convert("RGB").resize((width,height))
         tensor=torch.frombuffer(bytearray(image.tobytes()),dtype=torch.uint8).reshape(height,width,3).permute(2,0,1).float()[None]/255
         model=build_model(genome);state=torch.load(checkpoint,map_location="cpu",weights_only=False);model.load_state_dict(state.get("state_dict",state));model.eval()
-        with torch.inference_mode():scores=torch.softmax(model(tensor),1)[0].tolist()
+        fitted=usable_temperature(result.get("calibration_metrics"))
+        calibrated=fitted is not None;temperature=fitted or 1.0
+        with torch.inference_mode():scores=torch.softmax(model(tensor)/temperature,1)[0].tolist()
         classes=(result.get("dataset") or {}).get("classes",[])
-        return {"predictions":[{"class_name":classes[i] if i<len(classes) else str(i),"score":score,"metric_kind":"raw_softmax_score"} for i,score in sorted(enumerate(scores),key=lambda pair:pair[1],reverse=True)],"calibrated":False,"warning":"Raw softmax scores are not calibrated probabilities."}
+        return {"predictions":[{"class_name":classes[i] if i<len(classes) else str(i),"score":score,"metric_kind":"temperature_scaled_score" if calibrated else "raw_softmax_score"} for i,score in sorted(enumerate(scores),key=lambda pair:pair[1],reverse=True)],"calibrated":calibrated,"temperature":temperature,**review_thresholds(scores),
+            "warning":"Scores are temperature scaled using validation images. They are estimates, not guarantees." if calibrated else "Raw softmax scores are not calibrated probabilities."}
     except ImportError as exc:raise HTTPException(503,detail="Model inference is unavailable in the lightweight API image; build the PyTorch-enabled API image to enable it") from exc
     except Exception as exc:raise HTTPException(422,detail=f"Inference failed: {type(exc).__name__}")
 @app.get(P+"/research/algorithms")

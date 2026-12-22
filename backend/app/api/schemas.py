@@ -38,6 +38,7 @@ class ExperimentCreate(BaseModel):
     surrogate_candidate_pool_size: int=Field(default=0,ge=0,le=10000)
     phase4_robustness: bool=False
     phase4_calibration: bool=False
+    explain: bool=True
     use_meta_controller: bool=False
     adaptive_search: bool=False
     max_depth: int=Field(default=12,ge=2,le=24)
