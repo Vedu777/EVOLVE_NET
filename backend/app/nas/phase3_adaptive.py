@@ -179,7 +179,7 @@ def run_adaptive_experiment(problem, controller, *, output, seed=42, evaluation_
         "evaluation_failures":sum(item.get("status") in ("failed","invalid","infeasible")
                                    for item in all_evaluations),
         "evaluations":all_evaluations,"final_test_metrics":best_test,
-        "search_algorithm":"adaptive","search_history":convergence,
+        "search_algorithm":"adaptive","result_schema_version":"evolve-result-1.1","search_history":convergence,
         "observed_pareto_front":all_fronts,
         "artifact_dir":best_segment.get("artifact_dir"),
         "strategy_history":[{"evaluation_count":0,"strategy":initial["selected_strategy"]},

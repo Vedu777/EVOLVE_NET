@@ -3,6 +3,7 @@ from __future__ import annotations
 import os, uuid, shutil
 import io, json, zipfile
 from datetime import timedelta
+from statistics import median
 from pathlib import Path
 from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -208,6 +209,34 @@ def analytics_summary(session:Session=Depends(get_session),user=Depends(current_
     grouped={}
     for item in values:grouped.setdefault(item["algorithm"],[]).append(item["test_accuracy"])
     return {"counts":counts,"total":len(rows),"best_results":sorted(values,key=lambda x:x["test_accuracy"],reverse=True)[:10],"algorithm_comparison":{key:{"count":len(v),"mean_test_accuracy":sum(v)/len(v)} for key,v in grouped.items()}}
+
+@app.get(P+"/analytics/timing")
+def evaluation_timing(dataset_id:str,device:str="auto",session:Session=Depends(get_session),user=Depends(current_user)):
+    """Median measured evaluation cost from the caller's own completed runs, per pixel, image and epoch."""
+    dataset=session.get(DatasetRecord,dataset_id)
+    if dataset is None or dataset.owner_id!=uid(user):raise HTTPException(404,detail="Dataset not found")
+    rows=session.scalars(select(ExperimentRecord).where(ExperimentRecord.owner_id==uid(user),ExperimentRecord.status=="completed").order_by(ExperimentRecord.created_at.desc()).limit(50)).all()
+    same=[row for row in rows if row.dataset_id==dataset_id]
+    for scope,group in (("dataset",same),("account",rows)):
+        rates,runs,hardware=[],set(),None
+        for row in group:
+            for rate,used in _evaluation_rates(row,device):
+                rates.append(rate);runs.add(row.id);hardware=hardware or used
+        if rates:return {"seconds_per_pixel_image_epoch":median(rates),"based_on_runs":len(runs),"scope":scope,"hardware":hardware}
+    return {"seconds_per_pixel_image_epoch":None,"based_on_runs":0,"scope":"none","hardware":None}
+def _evaluation_rates(row,device):
+    config=row.config_json or {};result=row.result_json or {};split=(result.get("dataset") or {}).get("split") or {}
+    cap=config.get("max_batches");size=config.get("batch_size") or 0
+    images=sum(min(split.get(part) or 0,cap*size) if cap else (split.get(part) or 0) for part in ("train","validation"))
+    pixels=(config.get("input_height") or 0)*(config.get("input_width") or 0)
+    if not images or not pixels:return
+    for item in result.get("evaluations",[]):
+        metrics=item.get("metrics") or {}
+        seconds=metrics.get("evaluation_duration_seconds") or metrics.get("training_seconds")
+        epochs=len(metrics.get("training_history") or metrics.get("history") or []) or config.get("epochs")
+        if item.get("status")!="completed" or not seconds or not epochs:continue
+        if device in ("cpu","cuda") and metrics.get("device") not in (None,device):continue
+        yield seconds/(epochs*images*pixels),metrics.get("gpu_model") or metrics.get("device")
 
 @app.post(P+"/worker/jobs/claim")
 def claim_job(body:WorkerClaim,session:Session=Depends(get_session),_:dict=Depends(worker_auth)):

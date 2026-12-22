@@ -1,6 +1,6 @@
 # EVOLVE-NET: Usability, Trust and Search-Quality Implementation Plan
 
-Status: proposed (nothing below is implemented yet). Scope: image classification only.
+Status: Phases 0 and 1 implemented on branch `feat/usability-p1`; later phases are proposed. Scope: image classification only.
 Goal: make results understandable to a non-expert, make comparisons trustworthy, improve search quality, and harden the platform, without changing the existing look of the UI.
 
 ---
@@ -421,24 +421,24 @@ CI note: if no CI exists, add a single script `scripts/check_all.ps1` that runs 
 Tick each box only after its tests pass and you have checked it by hand.
 
 ### Phase 0: Preparation
-- [ ] 0.1 In-flight multi-user upload work committed on its own; suite green before and after
-- [ ] 0.2 Feature branch created
-- [ ] 0.3 `frontend/src/lib/`, `frontend/src/components/`, `types.ts` created
-- [ ] 0.4 `result_schema_version` added and optional-field list documented
-- [ ] 0.5 Synthetic fixture dataset helper with a test
+- [x] 0.1 In-flight multi-user upload work committed on its own; suite green before and after
+- [x] 0.2 Feature branch created
+- [x] 0.3 `frontend/src/lib/`, `frontend/src/components/`, `types.ts` created
+- [x] 0.4 `result_schema_version` added and optional-field list documented
+- [x] 0.5 Synthetic fixture dataset helper with a test
 
 ### Phase 1: Understanding layer
-- [ ] 1.1 `describeResult` written and unit-tested (incl. chance level and margin of error)
-- [ ] 1.1 Summary panel shown at top of the experiment page; old runs render
-- [ ] 1.2 `qualityBadges` rule table implemented, one test per rule
-- [ ] 1.2 Badges shown on workspace, list and analytics table, with explanations
-- [ ] 1.3 Field-help dictionary covers every builder field (coverage test)
-- [ ] 1.3 "?" hints work with keyboard and in both themes
-- [ ] 1.4 Quick / Balanced / Thorough presets, "Custom" state, change summary
-- [ ] 1.5 `/analytics/timing` endpoint and tests
-- [ ] 1.5 Estimate and too-small warnings shown in the review panel
-- [ ] 1.6 Architecture diagram shows all layers with labels and shapes (shape test)
-- [ ] 1.7 Captions added under every chart; Pareto colors readable in both themes
+- [x] 1.1 `describeResult` written and unit-tested (incl. chance level and margin of error)
+- [x] 1.1 Summary panel shown at top of the experiment page; old runs render
+- [x] 1.2 `qualityBadges` rule table implemented, one test per rule
+- [x] 1.2 Badges shown on workspace, list and analytics table, with explanations
+- [x] 1.3 Field-help dictionary covers every builder field (coverage test)
+- [x] 1.3 "?" hints work with keyboard and in both themes
+- [x] 1.4 Quick / Balanced / Thorough presets, "Custom" state, change summary
+- [x] 1.5 `/analytics/timing` endpoint and tests
+- [x] 1.5 Estimate and too-small warnings shown in the review panel
+- [x] 1.6 Architecture diagram shows all layers with labels and shapes (shape test)
+- [x] 1.7 Captions added under every chart; Pareto colors readable in both themes
 
 ### Phase 2: Evaluation detail
 - [ ] 2.1 Confusion matrix and per-class scores computed after selection; tests with known answers

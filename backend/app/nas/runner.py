@@ -177,6 +177,7 @@ def run_experiment(*, dataset_path=None, dataset_name=None, experiment_name=None
     record["search_space_features"]=phase3_features
     record["search_space_feature_normalization"]=FEATURE_NORMALIZATION_RULES
     record["record_schema_version"]="phase3-experiment-1.0"
+    record["result_schema_version"]="evolve-result-1.1"
     record["initial_strategy_decision"]=strategy_decision
     record["search_state_snapshots"]=[]
     record["search_doctor_diagnostics"]=[]
@@ -319,7 +320,7 @@ def run_experiment(*, dataset_path=None, dataset_name=None, experiment_name=None
             record_monitoring_snapshot(genome.architecture_id)
             if progress_callback is not None:
                 try:progress_callback({"experiment_id":experiment_id,"evaluations_completed":len(store.get(experiment_id).get("evaluations",[])),
-                    "evaluation_budget":monitor_budget,"best_validation_accuracy":result.get("validation_accuracy"),"message":"Candidate evaluated"})
+                    "evaluation_budget":monitor_budget,"best_validation_accuracy":max((value for value in ((item.get("metrics") or {}).get("validation_accuracy") for item in store.get(experiment_id).get("evaluations",[])) if value is not None),default=None),"message":"Candidate evaluated"})
                 except Exception:logger.exception("Progress callback failed; keeping NAS execution active")
             return result
         except Exception as exc:

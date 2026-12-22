@@ -57,3 +57,12 @@ Adaptive search, Search Doctor, Architecture Memory, surrogates, robustness, and
 ## Hosting direction
 
 The intended hosting targets are Vercel (React), Render (FastAPI), and Supabase (PostgreSQL). Docker Compose is an optional local run mode, not a hosted deployment requirement. No public services are deployed by this repository. Training jobs should run on a local GPU or external compute service, and large artifacts should use durable object storage once configured.
+
+## Result schema versions
+
+Stored experiment results carry `result_schema_version`. Records without it are older and must still render.
+
+| Version | Added |
+|---|---|
+| (none) | Baseline result fields: `final_test_metrics`, `evaluations`, `dataset`, `search_history`, `artifacts`. |
+| `evolve-result-1.1` | The version marker itself. Later optional fields (for example `final_test_metrics.confusion_matrix` and `review`) are added under this scheme and are never required. |
