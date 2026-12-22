@@ -40,8 +40,20 @@ class ExperimentRecord(Base):
     heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    group_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     dataset: Mapped[DatasetRecord] = relationship(back_populates="experiments")
     architectures: Mapped[list["ArchitectureRecord"]] = relationship(back_populates="experiment", cascade="all, delete-orphan")
+
+
+class ExperimentGroup(Base):
+    """Runs of one configuration repeated with different seeds on the same data split."""
+    __tablename__ = "experiment_groups"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    owner_id: Mapped[str] = mapped_column(String(160), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    base_config_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    seeds_json: Mapped[list] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class ArchitectureRecord(Base):

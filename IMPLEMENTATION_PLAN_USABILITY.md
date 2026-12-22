@@ -479,14 +479,14 @@ Tick each box only after its tests pass and you have checked it by hand.
 - [x] 2B.6 Backend and `lib/` tests green; displayed numbers match `metadata.json` and `MODEL_TRAINING_OVERVIEW.md`
 
 ### Phase 3: Trustworthy comparison
-- [ ] 3.1 Alembic revision for groups and `group_id`; upgrade and downgrade tested
-- [ ] 3.1 `split_seed` added and forwarded by the worker; identical splits across a group (test)
-- [ ] 3.1 Group create, list, detail, cancel endpoints with aggregates and ownership tests
-- [ ] 3.1 "Run on N seeds" control and group view with mean ± std and small-n badge
-- [ ] 3.2 Baseline genomes, fair training, comparison table, skip-over-limit path
-- [ ] 3.3 Final retrain with separate metrics and validation-based export rule
-- [ ] 3.3 Test confirms selection is unaffected by test labels
-- [ ] 3.4 Re-run endpoint, button, reproducibility block, fingerprint warning
+- [x] 3.1 Alembic revision for groups and `group_id`; upgrade and downgrade tested
+- [x] 3.1 `split_seed` added and forwarded by the worker; identical splits across a group (test)
+- [x] 3.1 Group create, list, detail, cancel endpoints with aggregates and ownership tests
+- [x] 3.1 "Run on N seeds" control and group view with mean ± std and small-n badge
+- [x] 3.2 Baseline genomes, fair training, comparison table, skip-over-limit path
+- [x] 3.3 Final retrain with separate metrics and validation-based export rule
+- [x] 3.3 Test confirms selection is unaffected by test labels
+- [x] 3.4 Re-run endpoint, button, reproducibility block, fingerprint warning
 
 ### Phase 4: Onboarding and delivery
 - [ ] 4.1 Procedural sample dataset generator is deterministic and tested

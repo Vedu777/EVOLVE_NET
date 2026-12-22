@@ -64,11 +64,12 @@ def _execute_job(client,job):
     from .nas.runner import run_experiment
     config=job["config"];root=Path(job["dataset_path"]).resolve();dataset_meta=job["dataset_metadata"]
     image_size=(int(config["input_height"]),int(config["input_width"]))
+    split_seed=int(config["seed"] if config.get("split_seed") is None else config["split_seed"])
     if dataset_meta.get("partitioned"):
-        dataset,metadata=image_folder_partitions(root,image_size,seed=int(config["seed"]))
+        dataset,metadata=image_folder_partitions(root,image_size,seed=split_seed)
         split_indices=metadata.pop("split_indices")
     else:
-        dataset,metadata=image_folder_dataset(root,image_size,seed=int(config["seed"]))
+        dataset,metadata=image_folder_dataset(root,image_size,seed=split_seed)
         split_indices=None
     metadata.update({key:value for key,value in dataset_meta.items() if key in ("dataset_fingerprint","description","partitioned")})
     metadata.pop("source",None)
@@ -106,7 +107,8 @@ def _execute_job(client,job):
         evaluation_budget=int(config["evaluation_budget"]),algorithm=algorithm,objectives=config["objectives"],
         input_shape=(3,*image_size),num_classes=int(metadata["num_classes"]),max_depth=int(config["max_depth"]),
         max_channels=int(config["max_channels"]),max_width=int(config["max_width"]),
-        explain=bool(config.get("explain",True)),
+        explain=bool(config.get("explain",True)),split_seed=split_seed,
+        compare_baseline=bool(config.get("compare_baseline")),final_retrain_epochs=int(config.get("final_retrain_epochs") or 0),
         strategy_decision=decision,progress_callback=report_progress,cancellation_check=is_cancelled,
         architecture_memory_path=os.getenv("EVOLVE_ARCHITECTURE_MEMORY"),
         memory_reuse_ratio=float(config.get("memory_reuse_ratio",0)),
@@ -143,7 +145,7 @@ def _execute_job(client,job):
             "constraints":config.get("constraints") or {},
             "architecture_memory_path":os.getenv("EVOLVE_ARCHITECTURE_MEMORY"),
             "memory_reuse_ratio":float(config.get("memory_reuse_ratio",0)),
-            "explain":bool(config.get("explain",True)),
+            "explain":bool(config.get("explain",True)),"split_seed":split_seed,
             "surrogate_model_path":os.getenv("EVOLVE_SURROGATE_MODEL_PATH") if config.get("surrogate_candidate_pool_size") else None,
             "surrogate_candidate_pool_size":int(config.get("surrogate_candidate_pool_size",0)),
             "robustness_config":({"enabled":True,"severities":[.2,.5]} if config.get("phase4_robustness") else None),
@@ -159,7 +161,7 @@ def _execute_job(client,job):
     if result.get("status")!="completed":raise RuntimeError("NAS engine did not complete the experiment")
     local_artifact=Path(result["artifact_dir"]);best_id=result["best_architecture_id"]
     manifest={}
-    files_to_upload=[("best_checkpoint",f"{best_id}.pt"),("best_architecture","best_architecture.json")]
+    files_to_upload=[("best_checkpoint",result.get("exported_checkpoint") or f"{best_id}.pt"),("best_architecture","best_architecture.json")]
     onnx_status="not_attempted"
     try:
         import json
@@ -167,7 +169,7 @@ def _execute_job(client,job):
         from .nas.genome import Genome
         genome=Genome.from_dict(json.loads((local_artifact/"best_architecture.json").read_text(encoding="utf-8")))
         model=build_model(genome).cpu().eval()
-        state=torch.load(local_artifact/f"{best_id}.pt",map_location="cpu",weights_only=False)
+        state=torch.load(local_artifact/(result.get("exported_checkpoint") or f"{best_id}.pt"),map_location="cpu",weights_only=False)
         model.load_state_dict(state.get("state_dict",state))
         onnx_path=local_artifact/"best_model.onnx"
         torch.onnx.export(model,torch.zeros((1,3,*image_size)),str(onnx_path),opset_version=17,

@@ -366,3 +366,16 @@ The Search intelligence page shows how well EVOLVE-NET's own meta-controller, su
 ```
 
 It only reads the saved models. Joblib files can execute code when loaded, so point it at locally trained files only.
+
+## Comparing results fairly
+
+- **Seed groups:** choose "Run on several seeds" to repeat a search on one fixed data split. The group page shows mean ± standard deviation.
+- **Baselines:** two fixed small networks can be trained with the same data, settings and seed. They never affect which design is selected.
+- **Final retrain:** the selected design can be trained again for longer. It is exported only if validation accuracy improves; test scores never decide.
+- **Re-run:** queues the same settings and seeds, and warns first if the dataset files changed.
+
+An existing database needs one upgrade before running this version locally (Docker does it on start):
+
+```powershell
+.venv\Scripts\python.exe -m alembic upgrade head
+```

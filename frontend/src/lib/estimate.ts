@@ -31,7 +31,9 @@ export function estimateDuration(form: Record<string, any>, metadata: Record<str
   const rate = known ?? 1 / (GUESS_IMAGES_PER_SECOND[device] * 64 * 64)
   const extras = 1 + (form.phase4_robustness ? 0.25 : 0) + (form.phase4_calibration ? 0.15 : 0)
   const perCandidateOverhead = 2
-  const seconds = form.evaluation_budget * (form.epochs * imagesPerEpoch * pixels * rate + perCandidateOverhead) * extras
+  const trainings = form.evaluation_budget + (form.compare_baseline ? 2 : 0)
+  const retrain = (form.final_retrain_epochs || 0) * imagesPerEpoch * pixels * rate
+  const seconds = (trainings * (form.epochs * imagesPerEpoch * pixels * rate + perCandidateOverhead) * extras + retrain) * (form.n_seeds || 1)
   const basis = known ? `based on ${timing!.based_on_runs} earlier run${timing!.based_on_runs === 1 ? '' : 's'}${timing!.scope === 'account' ? ' on other datasets' : ''}` : 'rough guess, no past runs'
   return { seconds, text: `${formatDuration(seconds)} (${basis})` }
 }

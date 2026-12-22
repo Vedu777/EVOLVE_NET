@@ -20,6 +20,9 @@ class ExperimentCreate(BaseModel):
     algorithm: Literal["random_search","genetic_algorithm","hill_climbing","simulated_annealing","nsga2"]="genetic_algorithm"
     objectives: list[str]=Field(default_factory=lambda:["accuracy"],min_length=1,max_length=5)
     seed: int=42
+    split_seed: int|None=None
+    compare_baseline: bool=False
+    final_retrain_epochs: int=Field(default=0,ge=0,le=200)
     input_height: int=Field(default=64,ge=16,le=512)
     input_width: int=Field(default=64,ge=16,le=512)
     population_size: int=Field(default=4,ge=2,le=256)
@@ -58,6 +61,19 @@ class ExperimentCreate(BaseModel):
             raise ValueError("Adaptive search requires use_meta_controller=true")
         if self.adaptive_search and self.evaluation_budget<15:
             raise ValueError("Adaptive search needs at least 15 evaluations for guarded switching")
+        if self.adaptive_search and (self.compare_baseline or self.final_retrain_epochs):
+            raise ValueError("Baseline comparison and final retrain are not available with adaptive search yet")
+        return self
+
+
+class ExperimentGroupCreate(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    config: ExperimentCreate
+    seeds: list[int]=Field(min_length=2,max_length=10)
+
+    @model_validator(mode="after")
+    def unique_seeds(self):
+        if len(set(self.seeds))!=len(self.seeds): raise ValueError("Seeds must be different")
         return self
 
 

@@ -55,6 +55,9 @@ export function describeResult(experiment: ResultExperiment): ResultDescription 
   if (facts?.weakest) points.push(`Its weakest class is ${facts.weakest.label}: it finds ${percent(facts.weakest.recall, 0)} of them.`)
   if (facts?.mistake) points.push(`The most common mistake is ${facts.mistake.actual} labeled as ${facts.mistake.predicted} (${facts.mistake.count} times).`)
 
+  const retrain = result.final_retrain
+  if (retrain?.exported && isNumber(retrain.test_metrics?.accuracy)) points.push(`The model you download was retrained afterwards and scores ${percent(retrain.test_metrics.accuracy)} on the test images.`)
+
   const caveats = ['These numbers describe this dataset and this run only.']
   if (!samples) caveats.push('The number of test images was not recorded.')
   return { headline, points, caveats }

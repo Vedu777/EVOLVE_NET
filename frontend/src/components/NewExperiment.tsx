@@ -8,7 +8,7 @@ import { PageTitle, SummaryRow } from './ui'
 
 const algorithms = [['random_search', 'Random Search'], ['genetic_algorithm', 'Genetic Algorithm'], ['hill_climbing', 'Hill Climbing'], ['simulated_annealing', 'Simulated Annealing'], ['nsga2', 'NSGA-II']]
 
-const initialForm = { name: 'Image classification search', dataset_id: '', algorithm: 'random_search', objectives: ['accuracy'], seed: 42, input_height: 64, input_width: 64, population_size: 2, generations: 2, evaluation_budget: 4, epochs: 1, batch_size: 16, max_batches: null, device: 'auto', validation_fraction: .15, test_fraction: .15, stratified_split: true, constraints: {}, max_depth: 8, max_channels: 32, max_width: 64, phase4_robustness: false, phase4_calibration: false, use_meta_controller: false, adaptive_search: false }
+const initialForm = { name: 'Image classification search', dataset_id: '', algorithm: 'random_search', objectives: ['accuracy'], seed: 42, input_height: 64, input_width: 64, population_size: 2, generations: 2, evaluation_budget: 4, epochs: 1, batch_size: 16, max_batches: null, device: 'auto', validation_fraction: .15, test_fraction: .15, stratified_split: true, constraints: {}, max_depth: 8, max_channels: 32, max_width: 64, phase4_robustness: false, phase4_calibration: false, use_meta_controller: false, adaptive_search: false, n_seeds: 1, compare_baseline: false, final_retrain_epochs: 0 }
 
 export function NewExperiment({ datasets, token, created }: { datasets: Dataset[]; token: string | undefined; created: () => void }) {
   const [form, setForm] = useState<any>(initialForm)
@@ -52,8 +52,15 @@ export function NewExperiment({ datasets, token, created }: { datasets: Dataset[
       }
       const payload = { ...form, constraints }
       delete payload.max_parameters; delete payload.max_latency_ms; delete payload.max_model_size_mb; delete payload.max_cuda_memory_mb; delete payload.max_flops
-      const res = await api<Experiment>('/api/v1/experiments', { method: 'POST', body: JSON.stringify(payload) }, token)
-      setMessage(`Experiment queued · ${res.id}`)
+      const { n_seeds: count, ...config } = payload
+      if (count > 1) {
+        const seeds = Array.from({ length: count }, (_, i) => config.seed + i)
+        const group = await api<{ id: string }>('/api/v1/experiment-groups', { method: 'POST', body: JSON.stringify({ config, seeds }) }, token)
+        setMessage(`${count} runs queued as a seed group · ${group.id}`)
+      } else {
+        const res = await api<Experiment>('/api/v1/experiments', { method: 'POST', body: JSON.stringify(config) }, token)
+        setMessage(`Experiment queued · ${res.id}`)
+      }
       created()
     } catch (ex) { setErr(ex instanceof Error ? ex.message : 'Unable to queue experiment') } finally { setBusy(false) }
   }
@@ -97,6 +104,11 @@ export function NewExperiment({ datasets, token, created }: { datasets: Dataset[
         <label htmlFor="f-latency"><span className="field-title">Max latency, ms (optional)<Hint id="max_latency_ms" /></span><input id="f-latency" aria-label="Max latency in milliseconds" type="number" min={.01} step="any" value={form.max_latency_ms || ''} onChange={e => update('max_latency_ms', e.target.value)} /></label>
         <label htmlFor="f-size"><span className="field-title">Max model size, MB<Hint id="max_model_size_mb" /></span><input id="f-size" aria-label="Max model size in MB" type="number" min={.01} step="any" value={form.max_model_size_mb || ''} onChange={e => update('max_model_size_mb', e.target.value)} /></label>
       </div>
+      <div className="form-row">
+        <label htmlFor="f-seeds"><span className="field-title">Run on several seeds<Hint id="n_seeds" /></span><select id="f-seeds" aria-label="Number of seeds" value={form.n_seeds} disabled={form.adaptive_search} onChange={e => update('n_seeds', +e.target.value)}><option value={1}>Off (one run)</option>{[2, 3, 5, 10].map(count => <option key={count} value={count}>{count} seeds</option>)}</select></label>
+        <label htmlFor="f-retrain"><span className="field-title">Final retrain epochs<Hint id="final_retrain" /></span><input id="f-retrain" aria-label="Final retrain epochs" type="number" min={0} max={200} disabled={form.adaptive_search} value={form.final_retrain_epochs} onChange={e => update('final_retrain_epochs', +e.target.value)} /></label>
+      </div>
+      <div className="check-row"><label><input type="checkbox" checked={form.compare_baseline} disabled={form.adaptive_search} onChange={e => update('compare_baseline', e.target.checked)} /> Compare with simple baselines</label><Hint id="compare_baseline" /></div>
       <details><summary>Advanced settings</summary><div className="form-row">
         <label htmlFor="f-budget"><span className="field-title">Candidate evaluation budget<Hint id="evaluation_budget" /></span><input id="f-budget" aria-label="Candidate evaluation budget" type="number" min={form.adaptive_search ? 15 : 1} max={10000} value={form.evaluation_budget} onChange={e => update('evaluation_budget', +e.target.value)} /></label>
         <label htmlFor="f-seed"><span className="field-title">Random seed<Hint id="seed" /></span><input id="f-seed" aria-label="Random seed" type="number" value={form.seed} onChange={e => update('seed', +e.target.value)} /></label>
@@ -111,13 +123,13 @@ export function NewExperiment({ datasets, token, created }: { datasets: Dataset[
         <div className="check-row">
           <label><input type="checkbox" checked={form.phase4_robustness} onChange={e => update('phase4_robustness', e.target.checked)} /> Evaluate corruption robustness</label><Hint id="robustness" />
           <label><input type="checkbox" checked={form.phase4_calibration} onChange={e => update('phase4_calibration', e.target.checked)} /> Calibration analysis</label><Hint id="calibration" />
-          <label><input type="checkbox" checked={form.adaptive_search} onChange={e => { update('adaptive_search', e.target.checked); if (e.target.checked) { update('use_meta_controller', true); if (form.evaluation_budget < 15) update('evaluation_budget', 15) } }} /> Adaptive Meta-Search (requires configured controller and 15+ evaluations)</label><Hint id="adaptive" />
+          <label><input type="checkbox" checked={form.adaptive_search} onChange={e => { update('adaptive_search', e.target.checked); if (e.target.checked) { update('n_seeds', 1); update('compare_baseline', false); update('final_retrain_epochs', 0); update('use_meta_controller', true); if (form.evaluation_budget < 15) update('evaluation_budget', 15) } }} /> Adaptive Meta-Search (requires configured controller and 15+ evaluations)</label><Hint id="adaptive" />
         </div></details>
       {err && <div className="alert error">{err}</div>}{message && <div className="alert success">{message}</div>}
       <button className="button primary" disabled={busy || !form.dataset_id}>{busy ? 'Submitting…' : 'Review and queue experiment'}<ChevronRight size={16} /></button>
     </section>
       <aside className="panel builder-side"><div className="eyebrow">CONFIGURATION REVIEW</div><h3>{form.name || 'Untitled search'}</h3>
-        <SummaryRow label="Dataset" value={dataset?.name || 'Choose a dataset'} /><SummaryRow label="Task" value="Image classification" /><SummaryRow label="Search" value={form.adaptive_search ? 'Adaptive Meta-Search' : form.algorithm.replaceAll('_', ' ')} /><SummaryRow label="Budget" value={`${form.evaluation_budget} candidates · ${form.epochs} epoch(s) each`} /><SummaryRow label="Execution" value={form.device} /><SummaryRow label="Objectives" value={form.objectives.join(', ')} /><SummaryRow label="Split" value={`${Math.round((1 - form.validation_fraction - form.test_fraction) * 100)}/${Math.round(form.validation_fraction * 100)}/${Math.round(form.test_fraction * 100)}%`} />
+        <SummaryRow label="Dataset" value={dataset?.name || 'Choose a dataset'} /><SummaryRow label="Task" value="Image classification" /><SummaryRow label="Search" value={form.adaptive_search ? 'Adaptive Meta-Search' : form.algorithm.replaceAll('_', ' ')} /><SummaryRow label="Budget" value={`${form.evaluation_budget} candidates · ${form.epochs} epoch(s) each`} /><SummaryRow label="Execution" value={form.device} /><SummaryRow label="Objectives" value={form.objectives.join(', ')} />{form.n_seeds > 1 && <SummaryRow label="Repeats" value={`${form.n_seeds} seeds`} />}<SummaryRow label="Split" value={`${Math.round((1 - form.validation_fraction - form.test_fraction) * 100)}/${Math.round(form.validation_fraction * 100)}/${Math.round(form.test_fraction * 100)}%`} />
         {estimate && <SummaryRow label="Estimated time" value={estimate.text} />}
         {warnings.map(warning => <div className="helper-note" key={warning}><ShieldCheck size={15} /><span>{warning}</span></div>)}
         <div className="helper-note"><ShieldCheck size={15} /><span>The held-out test set is measured after architecture selection.</span></div><div className="helper-note"><Wifi size={15} /><span>Execution uses the connected worker. CUDA must be available there. The app does not emulate another target device.</span></div>

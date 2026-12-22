@@ -24,6 +24,9 @@ export const fieldHelp = {
   robustness: { label: 'Corruption robustness', short: 'Also measures accuracy on noisy or blurred copies of the images.', typical: 'On for a final run.' },
   calibration: { label: 'Calibration analysis', short: 'Checks whether the confidence percentages match how often the model is right.', typical: 'On for a final run.' },
   adaptive: { label: 'Adaptive Meta-Search', short: 'Lets a trained controller choose and switch strategies. It has not yet shown a benefit.', typical: 'Off.' },
+  n_seeds: { label: 'Run on several seeds', short: 'Repeats the search with different random seeds on the same data split, then shows the average and spread. Takes that many times longer.', typical: '1 to explore, 3 or more before making claims.' },
+  compare_baseline: { label: 'Compare with simple baselines', short: 'Also trains two fixed standard networks with the same settings, so you can see whether the search was worth it.', typical: 'On for a final run.' },
+  final_retrain: { label: 'Final retrain epochs', short: 'Trains the chosen design again from scratch for longer. 0 turns it off.', typical: '0, or 20 to 50 for a model you will use.' },
 } satisfies Record<string, FieldHelp>
 
 export type FieldId = keyof typeof fieldHelp

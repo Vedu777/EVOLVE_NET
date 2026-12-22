@@ -85,6 +85,30 @@ export const chartHelp = {
     read: 'Mean over seeds, with the spread between seeds.',
     caution: 'The spread is as large as the differences, so no strategy can be called better.',
   },
+  seeds: {
+    label: 'Results by seed',
+    shows: 'The test accuracy of each repeat of the same experiment.',
+    read: 'Each dot is one run. Dots close together mean the result is stable; a wide spread means luck played a large part.',
+    caution: 'Every run uses the same data split, so this does not show how a different split would change the result.',
+  },
+  spread: {
+    label: 'Mean and spread',
+    shows: 'The average over finished runs and how much they differ.',
+    read: '“±” is the standard deviation. A smaller number means the runs agree more.',
+    caution: 'With fewer than 5 runs the spread itself is very uncertain.',
+  },
+  baseline: {
+    label: 'Baseline comparison',
+    shows: 'The found model next to standard small networks trained on the same images with the same settings.',
+    read: 'Higher accuracy is better; fewer parameters, smaller size and less time are better. The search is only worth it if it wins on something that matters to you.',
+    caution: 'Baselines are not tuned, and one training run each can differ by chance.',
+  },
+  retrain: {
+    label: 'Final retrain',
+    shows: 'The chosen design as the search trained it, and again after longer training from scratch.',
+    read: 'Validation accuracy decides which version is exported. Test accuracy is there to report, not to choose.',
+    caution: 'Retraining does not always help, especially with few images.',
+  },
 } satisfies Record<string, ChartHelp>
 
 export type ChartId = keyof typeof chartHelp

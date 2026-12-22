@@ -10,6 +10,7 @@ from .builder import build_model
 from .data import image_folder_dataset, make_loaders, tensor_dataset
 from .evaluation import evaluate_model, evaluate_gaussian_noise_robustness
 from .review import build_review, classification_report, collect_predictions
+from .post_selection import compare_baselines, final_retrain
 from .generator import RandomGenerator
 from .genetic_algorithm import GeneticAlgorithm
 from .search import RandomSearch, HillClimbing, SimulatedAnnealing, NSGA2
@@ -33,6 +34,7 @@ def run_experiment(*, dataset_path=None, dataset_name=None, experiment_name=None
                    epochs=1, batch_size=32, device="auto", max_batches=None,
                    validation_fraction=.15, test_fraction=.15, num_workers=0,
                    stratified_split=True,
+                   compare_baseline=False, final_retrain_epochs=0,
                    explain=True, horizontal_flip=False, learning_rate=.001, weight_decay=0.0,
                    optimizer="adam", patience=3, min_delta=0.0,
                    monitor="validation_loss", min_conv=1, max_conv=3,
@@ -125,7 +127,7 @@ def run_experiment(*, dataset_path=None, dataset_name=None, experiment_name=None
             memory_provenance=prepare_memory_initialization(memory,memory_query,
                 population_size=population_size,reuse_ratio=memory_reuse_ratio,filters=memory_reuse_filters)
             imported_candidates=memory_provenance["candidate_genomes"]+imported_candidates
-    metadata["split"]={"train":split.train,"validation":split.validation,"test":split.test,"seed":seed}
+    metadata["split"]={"train":split.train,"validation":split.validation,"test":split.test,"seed":seed if split_seed is None else split_seed}
     if dataset_split_indices is not None:
         metadata["split_indices"]={"train":list(dataset_split_indices[0]),
             "validation":list(dataset_split_indices[1]),"test":list(dataset_split_indices[2])}
@@ -464,9 +466,26 @@ def run_experiment(*, dataset_path=None, dataset_name=None, experiment_name=None
                 corruptions=robustness_config.get("corruptions"),severities=robustness_config.get("severities",(.2,.5)),
                 seed=seed,max_batches=robustness_config.get("max_batches")))
             test_result["robustness_source"]="final_test_after_architecture_selection"
+        post_loaders=(train_loader,val_loader,test_loader)
+        exported_model=best_model
+        stored["exported_checkpoint"]=checkpoint.name
+        if final_retrain_epochs:
+            validation_accuracy=next((item["metrics"].get("validation_accuracy") for item in stored["evaluations"]
+                if item.get("architecture_id")==best_genome.architecture_id and isinstance(item.get("metrics"),dict)),None)
+            retrained,stored["final_retrain"]=final_retrain(best_genome,post_loaders,training_config,final_retrain_epochs,
+                search_validation_accuracy=validation_accuracy,artifact_dir=artifact_dir)
+            retrain_test=stored["final_retrain"]["test_metrics"]
+            labels,probabilities=collect_predictions(retrained,test_loader,device)
+            retrain_test.update(classification_report(labels,probabilities.argmax(dim=1),class_names))
+            if stored["final_retrain"]["exported"]:
+                exported_model=retrained
+                stored["exported_checkpoint"]=stored["final_retrain"]["checkpoint_file"]
+        if compare_baseline:
+            stored["baseline_comparison"]=compare_baselines(post_loaders,training_config,input_shape=input_shape,
+                num_classes=num_classes,max_channels=max_channels,max_width=max_width,max_depth=max_depth)
         if calibration_config and calibration_config.get("enabled",True):
             from .phase4_uncertainty import evaluate_calibration,evaluate_uncertainty_under_shift,write_reliability_diagram
-            calibration=evaluate_calibration(best_model,val_loader,device,num_bins=calibration_config.get("num_bins",15),
+            calibration=evaluate_calibration(exported_model,val_loader,device,num_bins=calibration_config.get("num_bins",15),
                 seed=seed,max_batches=calibration_config.get("max_batches"),
                 confidence_warning_threshold=calibration_config.get("confidence_warning_threshold",.9))
             calibration["reliability_diagram_path"]=write_reliability_diagram(calibration,artifact_dir/"reliability_diagram.svg")

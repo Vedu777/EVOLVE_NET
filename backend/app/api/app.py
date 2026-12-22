@@ -13,12 +13,13 @@ from fastapi.responses import FileResponse
 from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session
 from ..database import get_session
-from ..db_models import ArchitectureRecord, DatasetRecord, ExperimentRecord, utcnow
+from ..db_models import ArchitectureRecord, DatasetRecord, ExperimentGroup, ExperimentRecord, utcnow
 from ..nas.dataset_audit import inspect_image_folder
 from ..nas.objectives import resolve_objectives
-from .schemas import CompletionPayload, DatasetRegister, DatasetRename, ExperimentCreate, FailurePayload, ProgressUpdate, WorkerClaim
+from .schemas import CompletionPayload, DatasetRegister, DatasetRename, ExperimentCreate, ExperimentGroupCreate, FailurePayload, ProgressUpdate, WorkerClaim
 from ..nas.dataset_upload import compact_dataset_metadata, store_uploaded_zip
 from .security import current_user, worker_identity
+from .groups import aggregate, rollup, run_measurements
 
 app=FastAPI(title="EVOLVE-NET API",version="1.0.0",description="Experiment management and research analytics. Searches run on compute workers.")
 origins=[v.strip() for v in os.getenv("EVOLVE_CORS_ORIGINS","http://localhost:5173,http://127.0.0.1:5173").split(",") if v.strip()]
@@ -47,7 +48,7 @@ def experiment_json(row,full=False):
     error=row.error
     dataset_path=(row.config_json or {}).get("dataset_path")
     if error and dataset_path:error=error.replace(str(dataset_path),"<dataset>")
-    result={"id":row.id,"name":row.name,"dataset_id":row.dataset_id,"algorithm":row.algorithm,"status":row.status,"config":redact_private_paths(row.config_json or {}),"progress":row.progress_json,"error":error,"cancel_requested":bool(row.cancel_requested),"created_at":row.created_at,"updated_at":row.updated_at}
+    result={"id":row.id,"name":row.name,"dataset_id":row.dataset_id,"algorithm":row.algorithm,"status":row.status,"config":redact_private_paths(row.config_json or {}),"progress":row.progress_json,"error":error,"cancel_requested":bool(row.cancel_requested),"group_id":row.group_id,"created_at":row.created_at,"updated_at":row.updated_at}
     if full:
         public=redact_private_paths(row.result_json or {})
         if public.get("artifacts"):
@@ -133,8 +134,8 @@ def delete_dataset(dataset_id:str,session:Session=Depends(get_session),user=Depe
         shutil.rmtree(stored.parent,ignore_errors=True)
     session.delete(row);session.commit();return Response(status_code=204)
 
-@app.post(P+"/experiments",status_code=202)
-def create_experiment(body:ExperimentCreate,session:Session=Depends(get_session),user=Depends(current_user)):
+def new_experiment(body,session,user):
+    """Validate a request and build its (unsaved) queued record."""
     dataset=session.get(DatasetRecord,body.dataset_id)
     if dataset is None or dataset.owner_id!=uid(user):raise HTTPException(404,detail="Dataset not found")
     try:resolve_objectives(body.objectives)
@@ -150,6 +151,68 @@ def create_experiment(body:ExperimentCreate,session:Session=Depends(get_session)
     if body.population_size>body.evaluation_budget:raise HTTPException(422,detail="Population size cannot exceed evaluation budget")
     if body.memory_reuse_ratio and not os.getenv("EVOLVE_ARCHITECTURE_MEMORY"):raise HTTPException(422,detail="EVOLVE_ARCHITECTURE_MEMORY must be configured for memory reuse")
     row=ExperimentRecord(id=str(uuid.uuid4()),owner_id=uid(user),dataset_id=dataset.id,name=body.name,algorithm=body.algorithm,status="queued",config_json={**body.model_dump(),"dataset_path":dataset.path},progress_json={"evaluations_completed":0,"evaluation_budget":body.evaluation_budget,"message":"Waiting for a compute worker"})
+    return row
+@app.post(P+"/experiments",status_code=202)
+def create_experiment(body:ExperimentCreate,session:Session=Depends(get_session),user=Depends(current_user)):
+    row=new_experiment(body,session,user)
+    session.add(row);session.commit();session.refresh(row);return experiment_json(row)
+def owned_group(session,ident,user):
+    group=session.get(ExperimentGroup,ident)
+    if group is None or group.owner_id!=uid(user):raise HTTPException(404,detail="Experiment group not found")
+    return group
+def group_json(session,group):
+    rows=session.scalars(select(ExperimentRecord).where(ExperimentRecord.group_id==group.id,ExperimentRecord.owner_id==group.owner_id)).all()
+    runs=sorted(({"experiment_id":row.id,"seed":(row.config_json or {}).get("seed"),"status":row.status,
+        **(run_measurements(row.result_json) if row.status=="completed" else {})} for row in rows),key=lambda run:group.seeds_json.index(run["seed"]) if run["seed"] in group.seeds_json else 0)
+    completed=[run for run in runs if run["status"]=="completed"]
+    return {"id":group.id,"name":group.name,"seeds":group.seeds_json,"split_seed":group.base_config_json.get("split_seed"),
+        "config":redact_private_paths(group.base_config_json),"created_at":group.created_at,
+        "status":rollup([run["status"] for run in runs]) if runs else "failed",
+        "completed_count":len(completed),"run_count":len(runs),"runs":runs,"aggregates":aggregate(completed)}
+@app.post(P+"/experiment-groups",status_code=202)
+def create_group(body:ExperimentGroupCreate,session:Session=Depends(get_session),user=Depends(current_user)):
+    split_seed=body.config.seed if body.config.split_seed is None else body.config.split_seed
+    base=body.config.model_copy(update={"split_seed":split_seed})
+    group=ExperimentGroup(id=str(uuid.uuid4()),owner_id=uid(user),name=base.name,base_config_json=base.model_dump(),seeds_json=list(body.seeds))
+    rows=[]
+    for seed in body.seeds:
+        row=new_experiment(base.model_copy(update={"seed":seed,"name":f"{base.name[:180]} (seed {seed})"}),session,user)
+        row.group_id=group.id;rows.append(row)
+    session.add(group);session.add_all(rows);session.commit();session.refresh(group)
+    return group_json(session,group)
+@app.get(P+"/experiment-groups")
+def list_groups(session:Session=Depends(get_session),user=Depends(current_user)):
+    groups=session.scalars(select(ExperimentGroup).where(ExperimentGroup.owner_id==uid(user)).order_by(ExperimentGroup.created_at.desc()).limit(50)).all()
+    return {"items":[group_json(session,group) for group in groups]}
+@app.get(P+"/experiment-groups/{group_id}")
+def get_group(group_id:str,session:Session=Depends(get_session),user=Depends(current_user)):
+    return group_json(session,owned_group(session,group_id,user))
+@app.post(P+"/experiment-groups/{group_id}/cancel")
+def cancel_group(group_id:str,session:Session=Depends(get_session),user=Depends(current_user)):
+    group=owned_group(session,group_id,user)
+    for row in session.scalars(select(ExperimentRecord).where(ExperimentRecord.group_id==group.id,ExperimentRecord.owner_id==group.owner_id)).all():
+        if row.status=="queued":row.status="cancelled"
+        elif row.status=="running":row.cancel_requested=1;row.status="cancel_requested"
+        row.updated_at=utcnow()
+    session.commit();return group_json(session,group)
+def dataset_change_warning(row,dataset):
+    """Compare the fingerprint recorded by a run with the files on disk now."""
+    recorded=((row.result_json or {}).get("dataset") or {}).get("dataset_fingerprint") or (dataset.metadata_json or {}).get("dataset_fingerprint")
+    if not recorded:return None
+    try:current=inspect_image_folder(Path(dataset.path)).get("dataset_fingerprint")
+    except Exception:return "The dataset files could not be read, so it is not possible to confirm they are unchanged."
+    return None if current==recorded else "The dataset has changed since this run, so results may differ."
+@app.post(P+"/experiments/{experiment_id}/rerun",status_code=202)
+def rerun_experiment(experiment_id:str,confirm:bool=False,session:Session=Depends(get_session),user=Depends(current_user)):
+    original=owned(session,experiment_id,user)
+    dataset=session.get(DatasetRecord,original.dataset_id)
+    if dataset is None or dataset.owner_id!=uid(user):raise HTTPException(404,detail="The dataset used by this run no longer exists")
+    warning=dataset_change_warning(original,dataset)
+    if warning and not confirm:raise HTTPException(409,detail=warning)
+    config=dict(original.config_json);config["rerun_of"]=original.id;config.pop("retry_of",None)
+    row=ExperimentRecord(id=str(uuid.uuid4()),owner_id=original.owner_id,dataset_id=original.dataset_id,
+        name=f"{original.name[:190]} (re-run)",algorithm=original.config_json.get("algorithm",original.algorithm),status="queued",config_json=config,
+        progress_json={"evaluations_completed":0,"evaluation_budget":config.get("evaluation_budget"),"message":"Re-run queued"})
     session.add(row);session.commit();session.refresh(row);return experiment_json(row)
 @app.get(P+"/experiments")
 def list_experiments(status:str|None=None,limit:int=Query(50,ge=1,le=200),offset:int=Query(0,ge=0),session:Session=Depends(get_session),user=Depends(current_user)):
@@ -318,7 +381,7 @@ def export_model(experiment_id:str,format:str="pytorch",session:Session=Depends(
             "configuration":redact_private_paths(row.config_json or {}),"best_architecture_id":result.get("best_architecture_id"),
             "validation_metrics":next((item.get("metrics") for item in result.get("evaluations",[])
                 if item.get("architecture_id")==result.get("best_architecture_id")),None),
-            "final_test_metrics":result.get("final_test_metrics"),
+            "final_test_metrics":result.get("final_test_metrics"),"final_retrain":redact_private_paths(result.get("final_retrain")),
             "files":{"checkpoint":checkpoint.name,"architecture":"best_architecture.json","metadata":"model_metadata.json"}}
         buffer=io.BytesIO()
         with zipfile.ZipFile(buffer,"w",zipfile.ZIP_DEFLATED) as archive:
