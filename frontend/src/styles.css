@@ -19,3 +19,6 @@
 .badge-cell .field-tags{margin-top:5px}
 @media (max-width:700px){.preset-grid{grid-template-columns:1fr}}
 .architecture-graph.scrollable .graph-node b{text-transform:none}
+h2 .hint,h3 .hint{vertical-align:middle;letter-spacing:0}
+.hint-popover.wide{width:270px;font-family:'DM Sans',sans-serif;text-transform:none}
+.hint-popover.wide>b,.hint-popover.wide>span{display:block;margin-bottom:5px}

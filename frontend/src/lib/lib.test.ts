@@ -7,6 +7,8 @@ import { estimateDuration, formWarnings, splitCounts } from './estimate'
 import { describeGenome } from './genomeLabels'
 import { formatBytes, formatDuration, formatLatency, marginOfError } from './format'
 import builderSource from '../components/NewExperiment.tsx?raw'
+import appSource from '../App.tsx?raw'
+import { chartHelp } from './chartHelp'
 
 const experiment = (test: Record<string, any> | null, config: Record<string, any> = {}, extra: Record<string, any> = {}) => ({
   config: { evaluation_budget: 20, epochs: 3, max_batches: null, phase4_calibration: true, ...config },
@@ -156,5 +158,14 @@ describe('describeGenome', () => {
   it('tolerates a genome without layers or input shape', () => {
     expect(describeGenome({})).toEqual([])
     expect(describeGenome({ layers: [{ type: 'relu' }] })[0].shape).toBe('')
+  })
+})
+
+describe('chart help', () => {
+  it('gives every result graph its own explanation', () => {
+    const used = [...appSource.matchAll(/<ChartHint id="(\w+)"/g)].map(match => match[1])
+    expect([...used].sort()).toEqual(Object.keys(chartHelp).sort())
+    const charts = (appSource.match(/<ResponsiveContainer|<ResponsiveScatter /g) || []).length - 1 // ResponsiveScatter has its own container
+    expect(used.filter(id => id !== 'architecture')).toHaveLength(charts)
   })
 })

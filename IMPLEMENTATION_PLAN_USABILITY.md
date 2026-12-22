@@ -118,6 +118,12 @@ All of this is frontend-only except 1.5 (timing endpoint). It uses data already 
 - One caption line under every chart ("Each dot is one candidate. Higher is better; further left is faster."), plus a "What am I looking at?" `details` where useful (Pareto, evolution, training curves, Analytics scatter).
 - Fix chart colors that do not follow the theme only where text is unreadable (Pareto uses hard-coded dark-theme colors in `ResponsiveScatter`); keep the current palette.
 
+### 1.8 "?" explanation on every result graph
+- A "?" beside each result graph title opens a short explanation: what it shows, how to read it, and what to keep in mind.
+- Text lives in `frontend/src/lib/chartHelp.ts`; the `ChartHint` component reuses the field-hint popover.
+- A test fails if a chart is added without an explanation.
+- **Rule for later phases:** every new graph or result grid (confusion matrix 2.2, surrogate and controller plots 2B.3, seed dot plot 3.1, comparison intervals 7.1) gets its own `ChartHint` entry.
+
 ### Phase 1 acceptance
 - A finished run shows a summary and badges; an old run still renders.
 - Builder shows hints, presets and an estimate; numbers match the unit tests.
@@ -439,11 +445,12 @@ Tick each box only after its tests pass and you have checked it by hand.
 - [x] 1.5 Estimate and too-small warnings shown in the review panel
 - [x] 1.6 Architecture diagram shows all layers with labels and shapes (shape test)
 - [x] 1.7 Captions added under every chart; Pareto colors readable in both themes
+- [x] 1.8 "?" explanation beside every existing result graph (coverage test)
 
 ### Phase 2: Evaluation detail
 - [ ] 2.1 Confusion matrix and per-class scores computed after selection; tests with known answers
 - [ ] 2.1 Class-order consistency test across partitions
-- [ ] 2.2 Confusion matrix UI with counts/percent toggle and plain-language sentence
+- [ ] 2.2 Confusion matrix UI with counts/percent toggle, plain-language sentence and "?" explanation
 - [ ] 2.3 Wrong-prediction thumbnails and JSON generated and uploaded
 - [ ] 2.3 Owner-scoped, path-safe artifact route with tests (including another user and `..`)
 - [ ] 2.3 Wrong-prediction gallery UI with class filter
