@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { percent } from '../lib/format'
 import { confusionFacts } from '../lib/summary'
 import { ChartHint } from './Hint'
@@ -8,13 +8,15 @@ export type ClassScore = { class: string; precision: number | null; recall: numb
 
 const score = (value: number | null) => value === null ? 'n/a' : percent(value)
 
-export function ConfusionMatrix({ data, perClass }: { data: Matrix; perClass?: ClassScore[] }) {
+type Props = { data: Matrix; perClass?: ClassScore[]; nested?: boolean; title?: string; eyebrow?: string; countLabel?: string; hint?: ReactNode }
+
+export function ConfusionMatrix({ data, perClass, nested, title = 'Confusion matrix', eyebrow = 'TEST SET · ACTUAL AGAINST PREDICTED', countLabel = 'TEST IMAGES', hint }: Props) {
   const [asPercent, setAsPercent] = useState(false)
   const mistake = confusionFacts(data)?.mistake
-  return <section className="panel report-panel">
-    <div className="panel-heading"><div><div className="eyebrow">TEST SET · ACTUAL AGAINST PREDICTED</div><h2>Confusion matrix<ChartHint id="confusion"/></h2></div>
+  return <section className={nested ? 'matrix-block' : 'panel report-panel'}>
+    <div className="panel-heading"><div><div className="eyebrow">{eyebrow}</div><h2>{title}{hint ?? <ChartHint id="confusion"/>}</h2></div>
       <button type="button" className="button secondary" aria-pressed={asPercent} onClick={() => setAsPercent(value => !value)}>{asPercent ? 'Show counts' : 'Show % of actual class'}</button></div>
-    <p className="chart-caption">{mistake ? `Most common mistake: ${mistake.actual} predicted as ${mistake.predicted}, ${mistake.count} ${mistake.count === 1 ? 'time' : 'times'}.` : 'No mistakes on the test images.'}</p>
+    <p className="chart-caption">{mistake ? `Most common mistake: ${mistake.actual} predicted as ${mistake.predicted}, ${mistake.count} ${mistake.count === 1 ? 'time' : 'times'}.` : 'No mistakes.'}</p>
     <div className="table-wrap"><table className="confusion-table">
       <thead><tr><th>ACTUAL \ PREDICTED</th>{data.labels.map(label => <th key={label}>{label}</th>)}</tr></thead>
       <tbody>{data.matrix.map((row, i) => {
@@ -26,7 +28,7 @@ export function ConfusionMatrix({ data, perClass }: { data: Matrix; perClass?: C
       })}</tbody>
     </table></div>
     {perClass && <><h3 className="subheading">Scores for each class<ChartHint id="perClass"/></h3>
-      <div className="table-wrap"><table><thead><tr><th>CLASS</th><th>PRECISION</th><th>RECALL</th><th>F1</th><th>TEST IMAGES</th></tr></thead>
+      <div className="table-wrap"><table><thead><tr><th>CLASS</th><th>PRECISION</th><th>RECALL</th><th>F1</th><th>{countLabel}</th></tr></thead>
         <tbody>{perClass.map(row => <tr key={row.class}><td>{row.class}</td><td>{score(row.precision)}</td><td>{score(row.recall)}</td><td>{score(row.f1)}</td><td>{row.support}</td></tr>)}</tbody></table></div></>}
   </section>
 }

@@ -55,6 +55,36 @@ export const chartHelp = {
     read: 'Each caption gives the true class, the guess and how sure the model was. Heat maps colour the regions that pushed it towards its guess (red is strongest).',
     caution: 'Images are shown at the small size the model sees. Heat maps are a hint, not proof of why it decided.',
   },
+  regret: {
+    label: 'Controller scores',
+    shows: 'How often the controller chose the best strategy, and how much score was lost when it did not.',
+    read: 'Regret is the best strategy’s score minus the chosen one’s. Zero means nothing was lost. Compare the controller with the simple rules below it: it is only useful if its regret is lower.',
+    caution: 'Held-out is the original single test. Leave-one-out refits a copy once per problem, which gives more results but still very few.',
+  },
+  strategyMatrix: {
+    label: 'Strategy matrix',
+    shows: 'Which strategy was actually best against which one the controller picked.',
+    read: 'Rows are the best strategy, columns are the pick. The diagonal is correct.',
+    caution: 'With this few problems a single case changes the whole picture.',
+  },
+  predicted: {
+    label: 'Predicted against actual',
+    shows: 'The surrogate’s guess for designs it was not trained on, next to what was really measured.',
+    read: 'Each dot is one evaluation. Across is the measured value, up is the guess. The closer to the dashed line, the better.',
+    caution: 'A tight cloud can come from easy differences between datasets. Check "rank agreement" to see whether it orders designs well within one task.',
+  },
+  errorBySize: {
+    label: 'Error by size',
+    shows: 'The surrogate’s typical error for shallow to deep and narrow to wide networks.',
+    read: 'Held-out designs are split into three groups. A longer bar means larger error. The number in brackets is how many designs are in the group.',
+    caution: 'Small groups give unreliable averages.',
+  },
+  pilot: {
+    label: 'Strategy pilot',
+    shows: 'Test accuracy of five search strategies in a deliberately tiny run.',
+    read: 'Mean over seeds, with the spread between seeds.',
+    caution: 'The spread is as large as the differences, so no strategy can be called better.',
+  },
 } satisfies Record<string, ChartHelp>
 
 export type ChartId = keyof typeof chartHelp

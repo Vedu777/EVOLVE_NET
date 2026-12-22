@@ -33,3 +33,6 @@ h2 .hint,h3 .hint{vertical-align:middle;letter-spacing:0}
 .review-placeholder{display:grid;place-items:center;color:var(--muted);font-size:11px}
 .review-grid figcaption{margin-top:6px;font-size:11px;color:var(--muted)}
 .prediction-list .alert+.alert{margin-top:8px}
+.report-title{margin:28px 0 6px}
+.matrix-block{margin-top:18px}
+.report-columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px}

@@ -1,6 +1,6 @@
 # EVOLVE-NET: Usability, Trust and Search-Quality Implementation Plan
 
-Status: Phases 0, 1 and 2 implemented on branch `feat/usability-p1`; later phases are proposed. Scope: image classification only.
+Status: Phases 0, 1, 2 and 2B implemented on branch `feat/usability-p1`; later phases are proposed. Scope: image classification only.
 Goal: make results understandable to a non-expert, make comparisons trustworthy, improve search quality, and harden the platform, without changing the existing look of the UI.
 
 ---
@@ -466,17 +466,17 @@ Tick each box only after its tests pass and you have checked it by hand.
 - [x] 2.5 Inference page shows low-confidence warning
 
 ### Phase 2B: Report card for our own trained models
-- [ ] 2B.1 `scripts/evaluate_system_models.py` writes `model_report.json` with artifact hashes; saved models never modified
-- [ ] 2B.1 Controller: saved held-out metrics copied; leave-one-problem-group-out evaluation added; baselines and tie counts included
-- [ ] 2B.1 Surrogate: per-target R², MAE, RMSE; predicted-vs-actual points; ranking correlation and top-k hit rate; untrained targets listed
-- [ ] 2B.1 Reference CNN replay reproduces 299/500 = 59.8% (or is flagged "could not reproduce"); missing-artifact path handled
-- [ ] 2B.1 Joblib loaded only from configured trusted paths
-- [ ] 2B.2 `GET /api/v1/system-models` with login, path redaction, clear "not generated" 404, stale-report flag
-- [ ] 2B.3 "Model report card" section on Search intelligence page (no new nav item) with controller, surrogate and reference CNN cards
-- [ ] 2B.3 `ConfusionMatrix` component generalized to strategy labels and class labels
-- [ ] 2B.4 Status badges (small sample, no better than fixed strategy, weak predictor, stale) with unit tests
-- [ ] 2B.5 Appendix in HTML report, README regeneration command, docs page for how these models were trained
-- [ ] 2B.6 Backend and `lib/` tests green; displayed numbers match `metadata.json` and `MODEL_TRAINING_OVERVIEW.md`
+- [x] 2B.1 `scripts/evaluate_system_models.py` writes `model_report.json` with artifact hashes; saved models never modified
+- [x] 2B.1 Controller: saved held-out metrics copied; leave-one-problem-group-out evaluation added; baselines and tie counts included
+- [x] 2B.1 Surrogate: per-target R², MAE, RMSE; predicted-vs-actual points; ranking correlation and top-k hit rate; untrained targets listed
+- [x] 2B.1 Reference CNN replay reproduces 299/500 = 59.8% (or is flagged "could not reproduce"); missing-artifact path handled
+- [x] 2B.1 Joblib loaded only from configured trusted paths
+- [x] 2B.2 `GET /api/v1/system-models` with login, path redaction, clear "not generated" 404, stale-report flag
+- [x] 2B.3 "Model report card" section on Search intelligence page (no new nav item) with controller, surrogate and reference CNN cards
+- [x] 2B.3 `ConfusionMatrix` component generalized to strategy labels and class labels
+- [x] 2B.4 Status badges (small sample, no better than fixed strategy, weak predictor, stale) with unit tests
+- [ ] 2B.5 README regeneration command and docs page done; HTML report appendix waits for 4.3
+- [x] 2B.6 Backend and `lib/` tests green; displayed numbers match `metadata.json` and `MODEL_TRAINING_OVERVIEW.md`
 
 ### Phase 3: Trustworthy comparison
 - [ ] 3.1 Alembic revision for groups and `group_id`; upgrade and downgrade tested

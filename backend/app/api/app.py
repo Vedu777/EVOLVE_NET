@@ -1,5 +1,6 @@
 """EVOLVE-NET HTTP API. NAS execution stays in the existing engine/worker."""
 from __future__ import annotations
+import hashlib
 import math
 import os, uuid, shutil
 import io, json, zipfile
@@ -379,6 +380,24 @@ async def inference(experiment_id:str,file:UploadFile=File(...),session:Session=
             "warning":"Scores are temperature scaled using validation images. They are estimates, not guarantees." if calibrated else "Raw softmax scores are not calibrated probabilities."}
     except ImportError as exc:raise HTTPException(503,detail="Model inference is unavailable in the lightweight API image; build the PyTorch-enabled API image to enable it") from exc
     except Exception as exc:raise HTTPException(422,detail=f"Inference failed: {type(exc).__name__}")
+def model_report_path():
+    return Path(os.getenv("EVOLVE_MODEL_REPORT_PATH") or Path(os.getenv("EVOLVE_EXPERIMENT_DIR","experiments"))/"system-models"/"model_report.json")
+def _artifact_changed(section):
+    """True when the model file on this machine no longer matches the one the report describes."""
+    stored=section.get("artifact_path");expected=section.get("sha256")
+    if not stored or not expected or not Path(stored).is_file():return False
+    digest=hashlib.sha256()
+    with open(stored,"rb") as stream:
+        for block in iter(lambda:stream.read(1024*1024),b""):digest.update(block)
+    return digest.hexdigest()!=expected
+@app.get(P+"/system-models")
+def system_models(user=Depends(current_user)):
+    path=model_report_path()
+    if not path.is_file():raise HTTPException(404,detail="Report not generated yet. Run `python scripts/evaluate_system_models.py`")
+    try:report=json.loads(path.read_text(encoding="utf-8"))
+    except (OSError,ValueError):raise HTTPException(503,detail="The model report could not be read. Generate it again.")
+    stale=any(_artifact_changed(report.get(name) or {}) for name in ("controller","surrogate"))
+    return {**redact_private_paths(report),"stale":stale}
 @app.get(P+"/research/algorithms")
 def algorithm_catalog(user=Depends(current_user)):
     return {"items":[{"id":"random_search","multi_objective":False},{"id":"genetic_algorithm","multi_objective":False},{"id":"hill_climbing","multi_objective":False},{"id":"simulated_annealing","multi_objective":False},{"id":"nsga2","multi_objective":True}]}

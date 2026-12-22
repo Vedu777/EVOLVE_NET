@@ -356,3 +356,13 @@ Reproducibility uses recorded configuration and seeds for Python and PyTorch, de
 - The time budget is checked between candidate evaluations; a long single candidate may finish after the requested wall-time budget.
 
 See [PHASE_1.md](PHASE_1.md) for the detailed Phase 1 specification and [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md) for the research direction.
+
+## Model report card
+
+The Search intelligence page shows how well EVOLVE-NET's own meta-controller, surrogate and reference CNN do. Generate the report on the machine that holds the trained files, and again after retraining:
+
+```powershell
+.venv\Scripts\python.exe scripts\evaluate_system_models.py
+```
+
+It only reads the saved models. Joblib files can execute code when loaded, so point it at locally trained files only.
