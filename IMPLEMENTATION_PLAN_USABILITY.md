@@ -489,13 +489,13 @@ Tick each box only after its tests pass and you have checked it by hand.
 - [x] 3.4 Re-run endpoint, button, reproducibility block, fingerprint warning
 
 ### Phase 4: Onboarding and delivery
-- [ ] 4.1 Procedural sample dataset generator is deterministic and tested
-- [ ] 4.1 `POST /datasets/sample` is idempotent and reuses upload safety/quota checks
-- [ ] 4.1 "Try with sample data" in Dataset Lab, guide dialog and builder; leads to Quick preset
-- [ ] 4.2 Bundle includes runtime files and `predict.py`; subprocess test matches API output
-- [ ] 4.2 "Use this model" snippet panel with copy button
-- [ ] 4.3 Self-contained HTML report with print stylesheet; escape test; old-run fallback
-- [ ] Phase 4 manual check: new user completes sample data → Quick run → summary → snippet without docs
+- [x] 4.1 Procedural sample dataset generator is deterministic and tested
+- [x] 4.1 `POST /datasets/sample` is idempotent and reuses upload safety/quota checks
+- [x] 4.1 "Try with sample data" in Dataset Lab, guide dialog and builder; leads to Quick preset
+- [x] 4.2 Bundle includes runtime files and `predict.py`; subprocess test matches API output
+- [x] 4.2 "Use this model" snippet panel with copy button
+- [x] 4.3 Self-contained HTML report with print stylesheet; escape test; old-run fallback
+- [x] Phase 4 manual check: new user completes sample data → Quick run → summary → snippet without docs
 
 ### Phase 5: Better search
 - [ ] 5.1 Training options added to schema, worker and engine; optimizer message fixed

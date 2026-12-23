@@ -18,6 +18,7 @@ from ..nas.dataset_audit import inspect_image_folder
 from ..nas.objectives import resolve_objectives
 from .schemas import CompletionPayload, DatasetRegister, DatasetRename, ExperimentCreate, ExperimentGroupCreate, FailurePayload, ProgressUpdate, WorkerClaim
 from ..nas.dataset_upload import compact_dataset_metadata, store_uploaded_zip
+from ..nas.bundle import runtime_files
 from .security import current_user, worker_identity
 from .groups import aggregate, rollup, run_measurements
 
@@ -112,6 +113,18 @@ def upload_dataset(name:str=Query(min_length=1,max_length=200),file:UploadFile=F
     except Exception:
         session.rollback();shutil.rmtree(path.parent,ignore_errors=True);raise
     return dataset_json(row)
+@app.post(P+"/datasets/sample")
+def sample_dataset(session:Session=Depends(get_session),user=Depends(current_user)):
+    """Create the built-in shapes dataset once per user, through the same checks as an upload."""
+    from ..nas.sample_dataset import sample_zip
+    for row in session.scalars(select(DatasetRecord).where(DatasetRecord.owner_id==uid(user))).all():
+        if (row.metadata_json or {}).get("sample") and Path(row.path).is_dir():return dataset_json(row)
+    name="Sample shapes"
+    try:path,metadata,size=store_uploaded_zip(sample_zip(),uid(user),name,user_dataset_root())
+    except ValueError as exc:raise HTTPException(422,detail=redact_private_paths(exc.args[0]) if exc.args else "Sample dataset could not be created")
+    except OSError as exc:raise HTTPException(507,detail=f"Dataset storage failed: {type(exc).__name__}")
+    row=DatasetRecord(owner_id=uid(user),name=name,path=str(path),metadata_json={**metadata,"description":"Built-in practice images: circles, crosses, squares and triangles","storage":"private_upload","upload_size_bytes":size,"processing_status":"ready","sample":True})
+    session.add(row);session.commit();session.refresh(row);return dataset_json(row)
 @app.get(P+"/datasets/{dataset_id}")
 def get_dataset(dataset_id:str,session:Session=Depends(get_session),user=Depends(current_user)):
     row=session.get(DatasetRecord,dataset_id)
@@ -377,17 +390,23 @@ def export_model(experiment_id:str,format:str="pytorch",session:Session=Depends(
         if any(root not in path.parents or not path.is_file() for path in (checkpoint,architecture)):
             raise HTTPException(404,detail="Model bundle artifacts are unavailable")
         result=row.result_json or {}
+        config=row.config_json or {}
+        genome_shape=json.loads(architecture.read_text(encoding="utf-8")).get("input_shape") or [3,config.get("input_height"),config.get("input_width")]
+        temperature=usable_temperature(result.get("calibration_metrics"))
         metadata={"experiment_id":row.id,"experiment_name":row.name,"dataset":result.get("dataset"),
             "configuration":redact_private_paths(row.config_json or {}),"best_architecture_id":result.get("best_architecture_id"),
             "validation_metrics":next((item.get("metrics") for item in result.get("evaluations",[])
                 if item.get("architecture_id")==result.get("best_architecture_id")),None),
             "final_test_metrics":result.get("final_test_metrics"),"final_retrain":redact_private_paths(result.get("final_retrain")),
-            "files":{"checkpoint":checkpoint.name,"architecture":"best_architecture.json","metadata":"model_metadata.json"}}
+            "classes":(result.get("dataset") or {}).get("classes",[]),
+            "input":{"height":genome_shape[1],"width":genome_shape[2],"color_mode":"RGB","tensor_range":[0,1],
+                "resampling":"Pillow default resize","temperature":temperature or 1.0,"calibrated":temperature is not None},
+            "files":{"checkpoint":"model.pt","architecture":"best_architecture.json","metadata":"model_metadata.json","run":"predict.py"}}
         buffer=io.BytesIO()
         with zipfile.ZipFile(buffer,"w",zipfile.ZIP_DEFLATED) as archive:
             archive.write(checkpoint,"model.pt");archive.write(architecture,"best_architecture.json")
             archive.writestr("model_metadata.json",json.dumps(redact_private_paths(metadata),indent=2,default=str))
-            archive.writestr("README.txt","EVOLVE-NET model bundle. The checkpoint stores trained weights; best_architecture.json defines the network. model_metadata.json includes class labels, preprocessing, and measured metrics. Install the project's PyTorch requirements and use the EVOLVE-NET model builder for inference.\n")
+            for name,text_content in runtime_files():archive.writestr(name,text_content)
         return Response(content=buffer.getvalue(),media_type="application/zip",
             headers={"Content-Disposition":f'attachment; filename="evolve-net-{row.id[:8]}-model-bundle.zip"'})
     key="best_checkpoint" if format=="pytorch" else "best_onnx"

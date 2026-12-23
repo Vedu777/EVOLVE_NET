@@ -4,6 +4,7 @@ import { CartesianGrid, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAx
 import { api } from '../api'
 import { meanWithSpread } from '../lib/comparison'
 import { formatBytes, formatDuration, formatLatency, isNumber, percent } from '../lib/format'
+import { downloadHtml, groupReportHtml } from '../lib/reportHtml'
 import { ChartHint } from './Hint'
 import { PageTitle } from './ui'
 
@@ -47,7 +48,7 @@ export function GroupView({ token }: { token?: string }) {
   const done = group.completed_count
   const points = group.runs.filter((run: any) => isNumber(run.test_accuracy)).map((run: any) => ({ seed: group.seeds.indexOf(run.seed) + 1, accuracy: run.test_accuracy }))
   const active = group.status === 'queued' || group.status === 'running'
-  return <><PageTitle eyebrow="SEED GROUP" title={group.name} description="The same settings and data split, repeated with different random seeds." action={active ? <button type="button" className="button secondary" onClick={cancel}>Cancel remaining runs</button> : undefined}/>
+  return <><PageTitle eyebrow="SEED GROUP" title={group.name} description="The same settings and data split, repeated with different random seeds." action={<div className="export-actions">{active && <button type="button" className="button secondary" onClick={cancel}>Cancel remaining runs</button>}<button type="button" className="button secondary" onClick={() => downloadHtml(`evolve-net-group-${group.id.slice(0, 8)}.html`, groupReportHtml(group))}>HTML report</button></div>}/>
     {error && <div className="alert error">{error}</div>}
     <section className="panel result-summary"><div className="eyebrow">ACROSS SEEDS</div>
       <h2>{done ? banner(group) : 'No finished runs yet'}</h2>
