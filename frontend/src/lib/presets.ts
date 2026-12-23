@@ -16,6 +16,11 @@ export function applyPreset<T extends Record<string, any>>(form: T, id: PresetId
   return { form: { ...form, ...values }, changed }
 }
 
+/** "Try with sample data": Quick, trained long enough on every image to give a sensible first result. */
+export function applySampleStart<T extends Record<string, any>>(form: T, datasetId: string) {
+  return { ...applyPreset(form, 'quick').form, epochs: 15, max_batches: null, input_height: 32, input_width: 32, dataset_id: datasetId, name: 'First search on sample shapes' }
+}
+
 export function matchPreset(form: Record<string, any>): PresetId | 'custom' {
   const found = (Object.keys(presets) as PresetId[]).find(id => Object.entries(presets[id].values).every(([key, value]) => same(form[key], value)))
   return found ?? 'custom'

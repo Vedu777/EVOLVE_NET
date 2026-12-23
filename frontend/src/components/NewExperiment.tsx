@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { ChevronRight, ShieldCheck, Wifi } from 'lucide-react'
 import { api, type Dataset, type Experiment } from '../api'
 import { estimateDuration, formWarnings, type Timing } from '../lib/estimate'
-import { applyPreset, matchPreset, presets, type PresetId } from '../lib/presets'
+import { applyPreset, applySampleStart, matchPreset, presets, type PresetId } from '../lib/presets'
 import { Hint } from './Hint'
 import { SampleButton } from './SampleData'
 import { PageTitle, SummaryRow } from './ui'
@@ -23,9 +23,8 @@ export function NewExperiment({ datasets, token, created }: { datasets: Dataset[
 
   const sample = useSearchParams()[0].get('sample')
   useEffect(() => {
-    // Arriving from "Try with sample data": Quick preset at the sample's own image size.
     if (!sample) return
-    setForm((f: any) => ({ ...applyPreset(f, 'quick').form, dataset_id: sample, name: 'First search on sample shapes', input_height: 32, input_width: 32 }))
+    setForm((f: any) => applySampleStart(f, sample))
   }, [sample])
   useEffect(() => { if (datasets.length && !form.dataset_id && !sample) setForm((f: any) => ({ ...f, dataset_id: datasets[0].id })) }, [datasets])
   useEffect(() => {
@@ -84,7 +83,7 @@ export function NewExperiment({ datasets, token, created }: { datasets: Dataset[
       <div className="eyebrow">START FROM A PRESET · {activePreset === 'custom' ? 'CUSTOM' : presets[activePreset].label.toUpperCase()}</div>
       <div className="preset-grid">{(Object.keys(presets) as PresetId[]).map(id => <button type="button" key={id} aria-pressed={activePreset === id} onClick={() => choosePreset(id)} className={`algorithm-card ${activePreset === id ? 'chosen' : ''}`}><div className="algo-radio" /><b>{presets[id].label}</b><small>{presets[id].note}</small></button>)}</div>
       {presetNote && <div className="alert info" role="status">{presetNote}</div>}
-      {sample && <div className="alert success" role="status"><b>Sample data is ready. What happens next:</b> 1. Press “Review and queue experiment” at the bottom. 2. Keep the compute worker running; watch progress under Experiments. 3. Open the finished run to read the summary, the confusion matrix and the code to use your model.</div>}
+      {sample && <div className="alert success" role="status"><b>Sample data is ready. What happens next:</b> The settings are filled in: the Quick test, trained for 15 epochs so the first model is usable. 1. Press “Review and queue experiment” at the bottom. 2. Keep the compute worker running; watch progress under Experiments. 3. Open the finished run to read the summary, the confusion matrix and the code to use your model.</div>}
       {!datasets.length && !sample && <div className="alert info"><p>No datasets yet. Upload your own in Dataset laboratory, or practise on built-in shapes.</p><SampleButton token={token} created={created} /></div>}
 
       <div className="step-head"><span>01</span><div><h2>Dataset and task</h2><p>EVOLVE-NET currently supports image classification with labels from class-folder names.</p></div></div>

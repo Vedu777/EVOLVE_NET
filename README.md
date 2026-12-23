@@ -382,6 +382,6 @@ An existing database needs one upgrade before running this version locally (Dock
 
 ## Getting started and sharing results
 
-- **Try with sample data:** in Dataset laboratory, the guide, or the experiment builder. It creates a built-in shapes dataset and opens the Quick preset. The first result is a workflow check, not a good model.
+- **Try with sample data:** in Dataset laboratory, the guide, or the experiment builder. It creates a built-in shapes dataset and opens a short search (the Quick preset with 15 epochs on every image).
 - **Use this model:** the downloaded bundle runs with `python predict.py image.png` and needs only `torch` and `Pillow`.
 - **HTML report:** a single file with the results of a run or seed group. Print it to save a PDF.

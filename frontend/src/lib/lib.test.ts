@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { describeResult, confusionFacts } from './summary'
 import { qualityBadges, rankedBadges } from './quality'
 import { fieldHelp } from './fieldHelp'
-import { applyPreset, matchPreset, presets } from './presets'
+import { applyPreset, applySampleStart, matchPreset, presets } from './presets'
 import { estimateDuration, formWarnings, splitCounts } from './estimate'
 import { describeGenome } from './genomeLabels'
 import { formatBytes, formatDuration, formatLatency, marginOfError } from './format'
@@ -100,6 +100,10 @@ describe('field help', () => {
 const form = { name: 'x', dataset_id: 'd', device: 'auto', algorithm: 'random_search', objectives: ['accuracy'], evaluation_budget: 4, population_size: 2, generations: 2, epochs: 1, batch_size: 16, max_batches: null, input_height: 64, input_width: 64, validation_fraction: .15, test_fraction: .15, phase4_robustness: false, phase4_calibration: false, adaptive_search: false, use_meta_controller: false }
 
 describe('presets', () => {
+  it('trains the sample run on every image for longer than a plain quick test', () => {
+    const form = applySampleStart({ max_batches: 20 } as Record<string, any>, 'd1')
+    expect(form).toMatchObject({ dataset_id: 'd1', epochs: 15, max_batches: null, input_height: 32, evaluation_budget: presets.quick.values.evaluation_budget })
+  })
   it('changes only the fields it owns and can be recognised', () => {
     const applied = applyPreset(form, 'balanced')
     expect(applied.form.dataset_id).toBe('d')
