@@ -31,3 +31,31 @@ body:has(.shell[data-theme=light]),.shell[data-theme=light]{--bg:#edf5f6;--surfa
 @keyframes arrive{from{opacity:0;transform:translateY(10px) scale(.99)}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 
+
+
+.shell[data-theme] .sidebar{background:var(--bg);border-color:var(--border);overflow:auto;gap:14px}
+.shell[data-theme] .sidebar nav{flex:1;display:block}
+.shell[data-theme] .nav-label{margin:18px 0 7px;padding:0 12px;color:var(--muted)}
+.shell[data-theme] .nav-item{background:none;display:flex;gap:11px;border:0;align-items:center;color:var(--muted);border-radius:10px;font-size:13px;min-height:39px;padding:9px 12px;margin:2px 0}
+.shell[data-theme] .nav-item svg,.shell[data-theme] .sidebar .icon-button,.shell[data-theme] .brand b{color:var(--soft)}
+.shell[data-theme] .nav-item:is(.active,:hover),.shell[data-theme] .nav-item.active svg{background:var(--wash);color:var(--accent)}
+.shell[data-theme] .brand small{color:var(--muted)}
+.shell[data-theme] .sidebar.collapsed .nav-item{justify-content:center}
+.shell[data-theme] .topbar{background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:blur(20px);border-color:var(--border);height:66px}
+.shell[data-theme] .finder,.shell[data-theme] .palette button{display:flex;gap:10px;align-items:center;color:var(--soft);background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:9px 13px;font-size:13px}
+.finder kbd{margin-left:35px;color:var(--muted)}
+.palette{width:min(450px,94vw);padding:0;border:1px solid var(--border);color:var(--soft);background:var(--surface);border-radius:18px}
+.palette[open]{animation:arrive .25s}.palette>div{padding:18px}.palette::backdrop,.guide-backdrop{background:#020d17af;backdrop-filter:blur(9px)}
+.palette input{width:100%;padding:14px;border-radius:10px;margin-bottom:10px}
+.shell[data-theme] .palette button{width:100%;border:0}.shell[data-theme] .palette button:hover{background:var(--wash)}
+.shell[data-theme] .guide-dialog :is(b,h2,h3,strong){color:var(--soft);font-size:15px}
+.toast{position:fixed;bottom:24px;right:24px;padding:20px;background:var(--surface);border:1px solid var(--accent);border-radius:14px;animation:arrive .35s;z-index:99}
+.signed-out .sidebar{display:none}.shell.signed-out .main{margin:0}
+.route{min-width:0}.route>.panel{margin-block:18px}
+@media(max-width:900px){
+.shell[data-theme] .sidebar{display:none}.shell[data-theme] .main{margin-left:0!important}
+.shell .finder span,.shell .finder kbd,.shell .api-state,.shell .crumb span,.shell .crumb svg{display:none}
+.shell[data-theme] .topbar{padding:0 12px}.shell .top-actions{gap:5px}
+.shell[data-theme] .finder{padding:9px}
+}
+
