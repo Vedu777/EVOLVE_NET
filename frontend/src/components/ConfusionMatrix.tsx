@@ -12,6 +12,7 @@ type Props = { data: Matrix; perClass?: ClassScore[]; nested?: boolean; title?: 
 
 export function ConfusionMatrix({ data, perClass, nested, title = 'Confusion matrix', eyebrow = 'TEST SET · ACTUAL AGAINST PREDICTED', countLabel = 'TEST IMAGES', hint }: Props) {
   const [asPercent, setAsPercent] = useState(false)
+  const [cell,showCell]=useState("")
   const mistake = confusionFacts(data)?.mistake
   return <section className={nested ? 'matrix-block' : 'panel report-panel'}>
     <div className="panel-heading"><div><div className="eyebrow">{eyebrow}</div><h2>{title}{hint ?? <ChartHint id="confusion"/>}</h2></div>
@@ -23,10 +24,11 @@ export function ConfusionMatrix({ data, perClass, nested, title = 'Confusion mat
         const total = row.reduce((sum, n) => sum + n, 0)
         return <tr key={data.labels[i]}><th scope="row">{data.labels[i]}</th>{row.map((count, j) => {
           const share = total ? count / total : 0
-          return <td key={data.labels[j]} className={i === j ? 'diagonal' : ''} style={{ background: `color-mix(in srgb, var(${i === j ? '--green' : '--red'}) ${Math.round(share * 55)}%, transparent)` }}>{asPercent ? total ? percent(share) : 'n/a' : count}</td>
+          return <td key={data.labels[j]} className={i === j ? 'diagonal' : ''} style={{ background: `color-mix(in srgb, var(${i === j ? '--green' : '--red'}) ${Math.round(share * 55)}%, transparent)` }}><button className="heatCell" onClick={()=>showCell(data.labels[i]+" → "+data.labels[j]+" · "+count+" of "+total)}>{asPercent ? total ? percent(share) : 'n/a' : count}</button></td>
         })}</tr>
       })}</tbody>
     </table></div>
+    <p role="status">{cell}</p>
     {perClass && <><h3 className="subheading">Scores for each class<ChartHint id="perClass"/></h3>
       <div className="table-wrap"><table><thead><tr><th>CLASS</th><th>PRECISION</th><th>RECALL</th><th>F1</th><th>{countLabel}</th></tr></thead>
         <tbody>{perClass.map(row => <tr key={row.class}><td>{row.class}</td><td>{score(row.precision)}</td><td>{score(row.recall)}</td><td>{score(row.f1)}</td><td>{row.support}</td></tr>)}</tbody></table></div></>}

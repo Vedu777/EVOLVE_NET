@@ -110,3 +110,21 @@ body:has(.shell[data-theme=light]),.shell[data-theme=light]{--bg:#edf5f6;--surfa
 @media(max-width:700px){.shell[data-theme] :is(.metrics-grid,.form-row,.audit-grid,.report-columns,.dataset-row){grid-template-columns:minmax(0,1fr)}.shell[data-theme] :is(.page-title,.panel-heading,.dataset-row,.section-head,.section-actions){flex-wrap:wrap;overflow-wrap:anywhere}.shell[data-theme] .hint-popover{position:fixed;inset:auto 16px 20px;width:auto;z-index:300}.shell[data-theme] .route>*{max-width:100%}.shell[data-theme] .titleActions{width:100%}}
 
 
+
+.shell[data-theme] .chart{height:auto;min-width:0;overflow:visible}.plot{margin:18px 0;min-width:0;padding:12px;background:linear-gradient(180deg,var(--wash),transparent);border-radius:15px}
+.plot .recharts-cartesian-grid line{stroke:var(--border);stroke-dasharray:3 6}.plot .recharts-text{fill:var(--muted);font:12px var(--mono)}
+.keys,.scoreStrip,.meters{display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.keys span,.plot summary{color:var(--muted);font-size:12px}.keys i{display:inline-block;width:9px;height:9px;margin-right:6px;border-radius:50%}
+.plot .recharts-default-tooltip{background:var(--surface)!important;border:1px solid var(--accent)!important;box-shadow:var(--shadow);border-radius:12px;font-size:13px}
+.plot .recharts-tooltip-item,.plot .recharts-tooltip-label{color:var(--soft)!important}
+.plot .recharts-scatter-symbol,.plot .recharts-line-curve{filter:drop-shadow(0 0 4px #14b9bf65);cursor:pointer}
+.plot .recharts-scatter-symbol:hover{filter:drop-shadow(0 0 8px var(--amber));fill:var(--amber)}
+.plot .recharts-wrapper{animation:reveal .85s var(--ease)}
+@keyframes reveal{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+.plot details{max-height:180px;overflow:auto}.plot summary{cursor:pointer}
+.pinned,.scoreStrip span{background:var(--wash);border:1px solid var(--accent);color:var(--soft);border-radius:12px;padding:9px;animation:arrive .4s}
+.meters label{flex:1;min-width:160px}.meters progress{display:block;width:100%;accent-color:var(--accent);height:12px}
+.heatCell{background:none;border:none;padding:12px;width:100%;color:var(--soft);font-weight:700}.heatCell:hover{box-shadow:inset 0 0 0 2px var(--amber)}
+.shell[data-theme] .confusion-table td{padding:0}
+
+

@@ -177,9 +177,8 @@ describe('chart help', () => {
   it('gives every result graph its own explanation', () => {
     const used = [...(appSource + matrixSource + wrongSource + reportSource + groupSource + extrasSource + liveSource + compareSource + evidenceSource).matchAll(/<ChartHint id="(\w+)"/g)].map(match => match[1])
     expect([...new Set(used)].sort()).toEqual(Object.keys(chartHelp).sort())
-    const charts = (appSource.match(/<ResponsiveContainer|<ResponsiveScatter /g) || []).length - 1 // ResponsiveScatter has its own container
-    const chartPanels = appSource.split('<section className="panel chart-panel">').filter(part=>part.includes('<ResponsiveContainer')||part.includes('<ResponsiveScatter '))
-    expect(appSource.match(/<ChartHint id="(?:tradeoffs|training|evolution|pareto|strategies)"/g)?.length).toBeGreaterThanOrEqual(charts)
-    expect(chartPanels.length).toBeGreaterThan(0)
+    const plots=appSource.match(/<Plot /g)||[]
+    const hints=[...appSource.matchAll(/<ChartHint id="(tradeoffs|training|evolution|pareto|strategies)"/g)]
+    expect(new Set(hints.map(m=>m[1])).size).toBe(plots.length)
   })
 })
