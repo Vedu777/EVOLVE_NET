@@ -429,6 +429,10 @@ python -m alembic upgrade head
 
 The Docker setup runs this on start. A short walkthrough with screenshots is in `docs/user_guide.md`.
 
+## Email sign-in
+
+Set `SUPABASE_URL` and `SUPABASE_ANON_KEY` in `.env`, and `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `frontend/.env.local`, then restart the server and website. The sign-in screen then asks for email and password, with a **Create an account** option, instead of a token. In Supabase, set the site URL to the website address so confirmation links return to it, and turn off "Allow new users to sign up" for invite-only use.
+
 ## Each user's own GPU
 
 The API server stores accounts, datasets and results. Training runs on whichever computer each user starts a worker on.
