@@ -104,7 +104,7 @@ Upload defaults are 512 MiB per ZIP, 2 GiB expanded content, 20,000 ZIP entries,
 
 For unpartitioned image folders, the experiment wizard sets validation/test percentages, seed, and stratification (training uses the remainder). Validation guides search; the test split is evaluated only after selection. The existing runner supports CPU/CUDA/automatic execution, objectives, NSGA-II multi-objective search, and hard upper bounds on parameters, measured latency, model bytes, CUDA memory, and FLOPs. Hardware shown is the connected worker that performs the measurements; alternate target-device simulation, per-algorithm mutation/cooling controls, maximum wall-time cutoff, and repeated independent runs are not currently provided by the engine. CUDA memory objectives/limits require explicit CUDA execution. The 10-batch option is labeled as a smoke-test cap.
 
-Dataset and experiment APIs enforce owner IDs. In a multi-user deployment, configure Supabase Auth so every user has a distinct verified Supabase session. The local `EVOLVE_API_TOKEN` is a shared development identity and must not be used as separate user credentials. Uploaded file progress is shown in the browser; extraction, validation, and registration complete synchronously in the upload request, which returns the saved dataset summary or a specific validation error.
+Dataset and experiment APIs enforce owner IDs. This is a single-user local project: sign-in uses the `EVOLVE_API_TOKEN` from `.env`. Uploaded file progress is shown in the browser; extraction, validation, and registration complete synchronously in the upload request, which returns the saved dataset summary or a specific validation error.
 
 Key dataset endpoints are `POST /api/v1/datasets/upload?name=...`, `GET /api/v1/datasets`, `GET /api/v1/datasets/{id}`, `PUT /api/v1/datasets/{id}`, and `DELETE /api/v1/datasets/{id}`. Existing experiment, worker, result, Pareto, export, and inference routes remain the same. FastAPI OpenAPI docs are available at `/docs`.
 
@@ -115,7 +115,7 @@ python -m pip install -r requirements-api.txt -r requirements-dev.txt
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Set distinct long random values for `EVOLVE_API_TOKEN` and `EVOLVE_WORKER_TOKEN` in `.env` for local token authentication. Never commit actual credentials. Local development can use loopback-only authentication with no token; hosted deployments must use the configured Supabase Auth verification or secure API tokens. The Vite frontend reads `VITE_API_URL`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_ANON_KEY`; set these in `frontend/.env.local` (the Supabase anon key is a public client key, while service role keys must remain server-side).
+Set distinct long random values for `EVOLVE_API_TOKEN` and `EVOLVE_WORKER_TOKEN` in `.env` for local token authentication. Never commit actual credentials. Local development can use loopback-only authentication with no token; hosted deployments must use long random API tokens. The Vite frontend reads `VITE_API_URL`; set it in `frontend/.env.local` if the API is not at the default address.
 
 Start the API and React frontend in separate terminals:
 
@@ -144,7 +144,7 @@ python scripts/run_phase5_pilot.py --dataset aiderv2 --budget 2 --device auto
 
 The pilot registers AIDERv2 through the API, queues a seeded run, executes it through the polling worker, and writes the returned record under `experiments/phase5-aiderv2-pilot/`. It uses the official training/validation/test partitions and one epoch per candidate. This is a pipeline demonstration, not a model-quality claim.
 
-The React application uses the configured local API token or Supabase Auth session for all its views. The worker requires `EVOLVE_WORKER_TOKEN`; dataset registration is restricted to paths under `EVOLVE_DATASET_ROOT`. To allow the experiment builder to request learned initial strategy selection, configure `EVOLVE_META_CONTROLLER_PATH` on the compute worker to a trained Phase 3 controller file. FastAPI's interactive OpenAPI page is available at `/docs`.
+The React application uses the configured local API token for all its views. The worker requires `EVOLVE_WORKER_TOKEN`; dataset registration is restricted to paths under `EVOLVE_DATASET_ROOT`. To allow the experiment builder to request learned initial strategy selection, configure `EVOLVE_META_CONTROLLER_PATH` on the compute worker to a trained Phase 3 controller file. FastAPI's interactive OpenAPI page is available at `/docs`.
 
 ### Optional Docker setup
 
@@ -195,7 +195,7 @@ This small configuration completed 15 matched runs and generated aggregate JSON 
 
 The local selected-model UI provides PyTorch and ONNX download controls when those artifacts exist, a retry action for failed/cancelled jobs, and training/validation curves. ONNX graphs are checked when exported; ONNX Runtime inference parity has not been validated. A separate local deployment still needs service accounts/secrets, PostgreSQL setup, durable object storage, production user provisioning, and security configuration. No public services have been deployed. A successful build or small pilot is not evidence of statistically reliable NAS performance. Review `PHASEWISE_SPLIT.md` and `PHASE5_IMPLEMENTATION_AUDIT.md` for measured results and limits.
 
-For hosted setup, deploy `frontend/` as a Vite static app on Vercel, with `VITE_API_URL` set to the HTTPS Render API and the configured Supabase client variables if using Supabase Auth. Deploy FastAPI on Render with `requirements-api.txt`, start it with `uvicorn backend.app.api.app:app --host 0.0.0.0 --port $PORT`, and set PostgreSQL `EVOLVE_DATABASE_URL`, `EVOLVE_CORS_ORIGINS`, Supabase Auth settings, and worker/API secrets in Render's secret manager. Run `scripts/run_api_worker.py` on the GPU machine with the API URL, worker token, dataset root, and artifact configuration. Before production, replace local filesystem artifact paths with durable object storage and test worker recovery, database SSL/pooling, CORS, rate limits, and account-level authorization. Never expose the worker token or Supabase service-role key to the browser application.
+For hosted setup, deploy `frontend/` as a Vite static app on Vercel, with `VITE_API_URL` set to the HTTPS Render API. Deploy FastAPI on Render with `requirements-api.txt`, start it with `uvicorn backend.app.api.app:app --host 0.0.0.0 --port $PORT`, and set PostgreSQL `EVOLVE_DATABASE_URL`, `EVOLVE_CORS_ORIGINS`, and worker/API secrets in Render's secret manager. Run `scripts/run_api_worker.py` on the GPU machine with the API URL, worker token, dataset root, and artifact configuration. Before production, replace local filesystem artifact paths with durable object storage and test worker recovery, database SSL/pooling, CORS, rate limits, and account-level authorization. Never expose the worker token or Supabase service-role key to the browser application.
 
 ### Reproduce the small MNIST image-folder demonstration
 
@@ -351,7 +351,7 @@ Reproducibility uses recorded configuration and seeds for Python and PyTorch, de
 - The command-line runner stores experiments as local JSON files. The web platform (FastAPI and a database) is described under "Phase 5 platform".
 - A new run's result is only as reliable as its data: with few test images or one seed, treat scores as rough.
 - Time estimates are guesses from earlier runs; the app says how many runs they are based on.
-- Everyone who uses the shared API token shares the same data. Separate users need Supabase sign-in.
+- Everyone who uses the API token shares the same data. There are no separate user accounts.
 - The downloadable model bundle carries its own copy of the model-building code; regenerate the bundle after changing layer types.
 - The saved strategy controller has weak held-out evidence; its report card shows this.
 - Failed candidates are persisted and receive negative-infinite fitness; if all candidates fail, the experiment stops with a clear error.
@@ -411,7 +411,7 @@ Pruned candidates keep their best score so far, are flagged in the results, stil
 
 - **Worker status.** A banner appears when no compute worker has been seen for 20 seconds. A worker sends a "still alive" signal every 5 seconds while it trains (`EVOLVE_WORKER_HEARTBEAT_SECONDS`), so long candidates are not mistaken for a crash.
 - **Live progress.** A running experiment shows the current candidate, epoch, validation accuracy and GPU memory. GPU busy percentage appears only if NVIDIA's `nvidia-ml-py` package is installed on the worker.
-- **Notifications.** Turn them on from the account menu. They work only while a browser tab is open. Email is optional and off unless `EVOLVE_SMTP_HOST` and `EVOLVE_SMTP_FROM` are set on the API (Supabase users only).
+- **Notifications.** Turn them on from the account menu. They work only while a browser tab is open.
 - **Notes, tags and compare.** Add notes and up to 10 tags to a run, filter the list by tag, and open **Compare runs** to see two runs side by side.
 - **Retry and keep finished candidates.** A failed or cancelled run can continue from the candidates it already finished. They count toward the budget and are not retrained. This continues the search but does not restore its exact internal state, needs the same worker computer (which holds the trained files), and is not available for adaptive search.
 
@@ -428,19 +428,3 @@ python -m alembic upgrade head
 ```
 
 The Docker setup runs this on start. A short walkthrough with screenshots is in `docs/user_guide.md`.
-
-## Email sign-in
-
-Set `SUPABASE_URL` and `SUPABASE_ANON_KEY` in `.env`, and `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `frontend/.env.local`, then restart the server and website. The sign-in screen then asks for email and password, with a **Create an account** option, instead of a token. In Supabase, set the site URL to the website address so confirmation links return to it, and turn off "Allow new users to sign up" for invite-only use.
-
-## Each user's own GPU
-
-The API server stores accounts, datasets and results. Training runs on whichever computer each user starts a worker on.
-
-1. The user signs in, opens **account menu > My compute worker** and creates a key. It is shown once; the server keeps only a hash.
-2. On their computer they get the project folder, install `requirements-api.txt` (installing the CUDA build of PyTorch first for an NVIDIA GPU) and start `python -m backend.app.worker --api-url <server address>` with `EVOLVE_WORKER_TOKEN` set to their key.
-3. The worker receives only that user's jobs, downloads the dataset once into `worker-cache/`, trains, and uploads the model.
-
-The shared `EVOLVE_WORKER_TOKEN` worker serves only the local sign-ins (the API token and the no-token local session). Set `EVOLVE_SHARED_WORKER_SERVES_ALL=1` on the API if you want it to train every account's jobs on your machine.
-
-Limits to know about: a worker on another computer needs the server to be reachable from it, over HTTPS if that goes across a network; adaptive search and architecture memory need their files on the worker computer; and a user controls their own worker, so the results it uploads are only as trustworthy as that user. The model upload limit is 512 MiB per file.

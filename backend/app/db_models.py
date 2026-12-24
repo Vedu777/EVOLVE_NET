@@ -44,7 +44,6 @@ class ExperimentRecord(Base):
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     tags_json: Mapped[list | None] = mapped_column(JSON, nullable=True)
     partial_evaluations_json: Mapped[list | None] = mapped_column(JSON, nullable=True)
-    notify_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
     dataset: Mapped[DatasetRecord] = relationship(back_populates="experiments")
     architectures: Mapped[list["ArchitectureRecord"]] = relationship(back_populates="experiment", cascade="all, delete-orphan")
 
@@ -68,17 +67,6 @@ class WorkerRecord(Base):
     hardware_json: Mapped[dict] = mapped_column(JSON, default=dict)
     capabilities_json: Mapped[list] = mapped_column(JSON, default=list)
     last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-
-
-class WorkerToken(Base):
-    """A user's key for running their own compute worker. Only a hash of it is kept."""
-    __tablename__ = "worker_tokens"
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
-    owner_id: Mapped[str] = mapped_column(String(160), index=True)
-    name: Mapped[str] = mapped_column(String(80))
-    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class ArchitectureRecord(Base):

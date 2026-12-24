@@ -531,7 +531,7 @@ Tick each box only after its tests pass and you have checked it by hand.
 - [x] Every migration upgrades and downgrades cleanly on a copy of the real database
 - [ ] Docker stack builds and a full run works (API, worker with GPU, frontend)
 - [x] Old experiments from before the change still open without errors
-- [x] Two-user test: no data or artifact is visible across users (automated)
+- [ ] Two-user test: no data or artifact is visible across users
 - [ ] Model report card shows the controller, surrogate and reference CNN results, and they match the saved metadata
 - [ ] Light and dark themes checked on every new screen; keyboard navigation works for hints and dialogs
 - [x] No new colors, fonts or layout patterns introduced (visual diff review of existing pages)

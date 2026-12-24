@@ -104,11 +104,6 @@ class ExperimentAnnotation(BaseModel):
         return self
 
 
-class WorkerTokenCreate(BaseModel):
-    model_config=ConfigDict(extra="forbid")
-    name: str=Field(default="My computer",min_length=1,max_length=80)
-
-
 class WorkerClaim(BaseModel):
     worker_id: str=Field(min_length=1,max_length=160)
     capabilities: list[str]=Field(default_factory=list)

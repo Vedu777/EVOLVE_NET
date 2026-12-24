@@ -13,9 +13,6 @@ If no worker is running, a banner says so and queued runs wait.
 
 ![Worker offline banner](images/worker-offline.jpg)
 
-## Using your own GPU
-Open the account menu, then **My compute worker**. Create a key and follow the two commands shown there on your own computer. Your worker only receives your experiments.
-
 ## While a run is going
 The **Running now** card shows the current candidate and epoch.
 

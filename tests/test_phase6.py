@@ -8,7 +8,6 @@ from sqlalchemy import delete
 
 from backend.app import worker as worker_module
 from backend.app.api import app as api_module
-from backend.app.api import notify
 from backend.app.api.app import app
 from backend.app.database import Base, SessionLocal, engine
 from backend.app.db_models import DatasetRecord, ExperimentRecord, WorkerRecord, utcnow
@@ -145,21 +144,6 @@ def test_notes_and_tags_limits_and_ownership(client, monkeypatch):
         session.get(ExperimentRecord, ident).owner_id = "somebody-else"
         session.commit()
     assert patch({"notes": "mine now"}).status_code == 404
-
-
-def test_email_is_off_by_default_and_failures_stay_quiet(monkeypatch, caplog):
-    monkeypatch.delenv("EVOLVE_SMTP_HOST", raising=False)
-    assert notify.send_run_email("a@example.test", "run", "completed") is False
-    monkeypatch.setenv("EVOLVE_SMTP_HOST", "mail.invalid")
-    monkeypatch.setenv("EVOLVE_SMTP_FROM", "evolve@example.test")
-    monkeypatch.setenv("EVOLVE_SMTP_PASSWORD", "do-not-log")
-
-    def refuse(*args, **kwargs):
-        raise OSError("no server")
-
-    monkeypatch.setattr(notify.smtplib, "SMTP", refuse)
-    assert notify.send_run_email("a@example.test", "run", "failed") is False
-    assert "do-not-log" not in caplog.text
 
 
 @pytest.mark.parametrize("algorithm", ["random_search", "genetic_algorithm", "hill_climbing",

@@ -1,6 +1,6 @@
 """Authenticated polling compute worker; delegates all NAS work to run_experiment."""
 from __future__ import annotations
-import argparse, logging, math, os, shutil, socket, tempfile, threading, time, zipfile
+import argparse, logging, math, os, socket, threading, time
 from pathlib import Path
 import httpx
 from fastapi.encoders import jsonable_encoder
@@ -62,43 +62,12 @@ def _resumable(records,earlier_job_id):
     return found
 
 
-def _extract(archive_path,target):
-    root=target.resolve()
-    with zipfile.ZipFile(archive_path) as archive:
-        for name in archive.namelist():
-            destination=(root/name).resolve()
-            if root not in destination.parents:raise RuntimeError("The dataset archive contains an unsafe path")
-        archive.extractall(root)
-
-
-def _fetch_dataset(client,job):
-    """Download a dataset once and keep it for later jobs."""
-    key=str(job.get("dataset_key") or "")
-    if len(key)!=32 or any(char not in "0123456789abcdef" for char in key):raise RuntimeError("The API sent an invalid dataset key")
-    cache=Path(os.getenv("EVOLVE_WORKER_CACHE_DIR","worker-cache")).resolve();target=cache/key
-    if target.is_dir():return target
-    cache.mkdir(parents=True,exist_ok=True)
-    staging=Path(tempfile.mkdtemp(prefix="download-",dir=cache))
-    try:
-        archive=staging/"dataset.zip"
-        with client.stream("GET",f"/api/v1/worker/jobs/{job['job_id']}/dataset") as response:
-            response.raise_for_status()
-            with archive.open("wb") as stream:
-                for block in response.iter_bytes():stream.write(block)
-        content=staging/"content";content.mkdir();_extract(archive,content)
-        content.rename(target)
-    finally:shutil.rmtree(staging,ignore_errors=True)
-    return target
-
-
 def run_worker(api_url=None,token=None,worker_id=None,poll_seconds=4.0,once=False):
     api_url=(api_url or os.getenv("EVOLVE_API_URL","http://127.0.0.1:8000")).rstrip("/")
     token=token or os.getenv("EVOLVE_WORKER_TOKEN","")
     if not token:raise RuntimeError("Set EVOLVE_WORKER_TOKEN before starting a worker")
     worker_id=worker_id or os.getenv("EVOLVE_WORKER_ID",socket.gethostname())
-    if api_url.startswith("http://") and httpx.URL(api_url).host not in ("127.0.0.1","localhost","::1","api"):
-        logger.warning("The API address is not HTTPS, so the worker key and your data travel unprotected")
-    headers={"X-Worker-Token":token};client=httpx.Client(base_url=api_url,headers=headers,timeout=httpx.Timeout(60.0,read=600.0,write=600.0))
+    headers={"X-Worker-Token":token};client=httpx.Client(base_url=api_url,headers=headers,timeout=30.0)
     while True:
         try:
             response=client.post("/api/v1/worker/jobs/claim",json={"worker_id":worker_id,"capabilities":_capabilities(),"hardware":_hardware_info()})
@@ -107,7 +76,6 @@ def run_worker(api_url=None,token=None,worker_id=None,poll_seconds=4.0,once=Fals
             if once:raise
             logger.warning("Cannot reach the API (%s); trying again",type(exc).__name__)
             time.sleep(poll_seconds);continue
-        if response.status_code==401:raise RuntimeError("The API rejected this worker key. Create a new one under My compute worker.")
         if response.status_code==204:
             if once:return False
             time.sleep(poll_seconds);continue
@@ -176,7 +144,7 @@ def _execute_job(client,job):
     import json,torch
     from .nas.data import image_folder_dataset,image_folder_partitions
     from .nas.runner import run_experiment
-    config=job["config"];root=Path(job["dataset_path"]).resolve() if job.get("dataset_path") else _fetch_dataset(client,job);dataset_meta=job["dataset_metadata"]
+    config=job["config"];root=Path(job["dataset_path"]).resolve();dataset_meta=job["dataset_metadata"]
     image_size=(int(config["input_height"]),int(config["input_width"]))
     split_seed=int(config["seed"] if config.get("split_seed") is None else config["split_seed"])
     if dataset_meta.get("partitioned"):

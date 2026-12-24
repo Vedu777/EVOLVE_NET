@@ -3,13 +3,11 @@ __pycache__/
 .venv/
 venv/
 .env
-.env.local
 datasets/
 artifacts/
 data/
 *.db
 experiments/
-worker-cache/
 *.pt
 *.pth
 *.onnx
