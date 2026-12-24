@@ -1,6 +1,6 @@
 # EVOLVE-NET: Usability, Trust and Search-Quality Implementation Plan
 
-Status: Phases 0, 1, 2 and 2B implemented on branch `feat/usability-p1`; later phases are proposed. Scope: image classification only.
+Status: Phases 0 to 4 are implemented and merged into `master`; Phase 5 is implemented on branch `feat/better-search`; later phases are proposed. Scope: image classification only.
 Goal: make results understandable to a non-expert, make comparisons trustworthy, improve search quality, and harden the platform, without changing the existing look of the UI.
 
 ---
@@ -498,14 +498,14 @@ Tick each box only after its tests pass and you have checked it by hand.
 - [x] Phase 4 manual check: new user completes sample data → Quick run → summary → snippet without docs
 
 ### Phase 5: Better search
-- [ ] 5.1 Training options added to schema, worker and engine; optimizer message fixed
-- [ ] 5.1 Default-settings regression test (same numbers as before for a fixed seed)
-- [ ] 5.1 Augmentation applied to training data only (test)
-- [ ] 5.2 Median stopping rule behind `early_pruning`; flags recorded
-- [ ] 5.2 Measured comparison on sample dataset documented (no claim without data)
-- [ ] 5.3 Kernel options exposed in the builder
-- [ ] 5.3 `depthwise_separable` layer end to end (genome, builder, generator, mutation, MACs)
-- [ ] 5.3 Existing genome IDs unchanged (regression test); surrogate/memory compatibility checked
+- [x] 5.1 Training options added to schema, worker and engine; optimizer message fixed
+- [x] 5.1 Default-settings regression test (same numbers as before for a fixed seed)
+- [x] 5.1 Augmentation applied to training data only (test)
+- [x] 5.2 Median stopping rule behind `early_pruning`; flags recorded
+- [x] 5.2 Measured comparison on sample dataset documented (no claim without data)
+- [x] 5.3 Kernel options exposed in the builder
+- [x] 5.3 `depthwise_separable` layer end to end (genome, builder, generator, mutation, MACs)
+- [x] 5.3 Existing genome IDs unchanged (regression test); surrogate/memory compatibility checked
 
 ### Phase 6: Platform quality
 - [ ] 6.1 Heartbeat endpoint and worker thread; long-candidate lease test

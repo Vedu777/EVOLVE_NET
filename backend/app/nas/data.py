@@ -14,13 +14,32 @@ class SplitInfo:
     seed: int
 
 
-class HorizontalFlipSubset(Dataset):
-    """Apply an opt-in random horizontal flip to training images only."""
-    def __init__(self, subset): self.subset = subset
+class AugmentedSubset(Dataset):
+    """Apply opt-in random changes to training images only."""
+    def __init__(self, subset, horizontal_flip=False, random_crop_padding=0, color_jitter=0.0):
+        if not 0 <= random_crop_padding <= 16: raise ValueError("random_crop_padding must be between 0 and 16")
+        if not 0 <= color_jitter <= .5: raise ValueError("color_jitter must be between 0 and 0.5")
+        self.subset = subset
+        self.horizontal_flip = horizontal_flip
+        self.random_crop_padding = int(random_crop_padding)
+        self.color_jitter = float(color_jitter)
+
     def __len__(self): return len(self.subset)
+
     def __getitem__(self, index):
         image, label = self.subset[index]
-        if torch.rand(()) < .5: image = image.flip(-1)
+        if self.horizontal_flip and torch.rand(()) < .5: image = image.flip(-1)
+        pad = self.random_crop_padding
+        if pad:
+            # Shift the picture by up to `pad` pixels; the uncovered edge repeats the border.
+            height, width = image.shape[-2:]
+            padded = torch.nn.functional.pad(image.unsqueeze(0), (pad, pad, pad, pad), mode="replicate")[0]
+            top, left = (int(torch.randint(0, 2 * pad + 1, ()).item()) for _ in range(2))
+            image = padded[..., top:top + height, left:left + width]
+        if self.color_jitter:
+            brightness, contrast = (1 + (torch.rand(2) * 2 - 1) * self.color_jitter).tolist()
+            mean = image.mean()
+            image = (((image - mean) * contrast + mean) * brightness).clamp(0, 1)
         return image, label
 
 
@@ -92,7 +111,8 @@ def split_indices(dataset, validation_fraction=.15, test_fraction=.15, seed=0, s
 
 
 def make_loaders(dataset, batch_size=32, validation_fraction=.15, test_fraction=.15,
-                 seed=0, num_workers=0, horizontal_flip=False, split_indices_override=None, stratified=True):
+                 seed=0, num_workers=0, horizontal_flip=False, split_indices_override=None, stratified=True,
+                 random_crop_padding=0, color_jitter=0.0):
     if batch_size < 1: raise ValueError("batch_size must be positive")
     if num_workers < 0: raise ValueError("num_workers cannot be negative")
     if split_indices_override is None:
@@ -103,7 +123,8 @@ def make_loaders(dataset, batch_size=32, validation_fraction=.15, test_fraction=
         if len(set(all_indices))!=len(all_indices) or set(all_indices)!=set(range(len(dataset))):
             raise ValueError("Explicit dataset splits must partition every dataset index exactly once")
     train_dataset = Subset(dataset, train)
-    if horizontal_flip: train_dataset = HorizontalFlipSubset(train_dataset)
+    if horizontal_flip or random_crop_padding or color_jitter:
+        train_dataset = AugmentedSubset(train_dataset, horizontal_flip, random_crop_padding, color_jitter)
     generator = torch.Generator().manual_seed(seed)
     opts={"batch_size": batch_size, "num_workers": num_workers}
     loaders=(DataLoader(train_dataset, shuffle=True, generator=generator, **opts),

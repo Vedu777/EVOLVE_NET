@@ -43,6 +43,8 @@ def _flatten_metric(record, metric):
 
 def build_architecture_record(experiment, candidate):
     """Convert one actual candidate record, including failures, into a memory record."""
+    if (candidate.get("metrics") or {}).get("pruned"):
+        raise ValueError("Pruned candidates are only partly trained and are not remembered")
     raw=candidate.get("genome")
     if not isinstance(raw,dict):
         raise ValueError("Architecture memory requires a serialized candidate genome")

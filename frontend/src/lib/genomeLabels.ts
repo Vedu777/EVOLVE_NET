@@ -7,6 +7,7 @@ export function layerLabel(layer: Layer, classCount?: number): string {
   switch (layer.type) {
     case 'conv': return `Conv ${times(layer.kernel_size)} · ${layer.out_channels} ch`
     case 'residual': return `Residual ${times(layer.kernel_size ?? 3)} · ${layer.out_channels} ch`
+    case 'depthwise_separable': return `Depthwise separable ${times(layer.kernel_size ?? 3)} · ${layer.out_channels} ch`
     case 'max_pool': return `Max pool ${times(layer.kernel_size ?? 2)}`
     case 'avg_pool': return `Avg pool ${times(layer.kernel_size ?? 2)}`
     case 'pool': return `${layer.pool_type === 'avg' ? 'Avg' : 'Max'} pool ${times(layer.kernel_size ?? 2)}`
@@ -34,7 +35,7 @@ export function describeGenome(genome: { input_shape?: number[]; num_classes?: n
   }
   return (genome.layers ?? []).map(layer => {
     if (layer.type === 'conv') { output(layer.kernel_size, layer.stride ?? 1, layer.padding ?? 0); channels = layer.out_channels }
-    else if (layer.type === 'residual') { const k = layer.kernel_size ?? 3; output(k, layer.stride ?? 1, Math.floor(k / 2)); channels = layer.out_channels }
+    else if (layer.type === 'residual' || layer.type === 'depthwise_separable') { const k = layer.kernel_size ?? 3; output(k, layer.stride ?? 1, Math.floor(k / 2)); channels = layer.out_channels }
     else if (['max_pool', 'avg_pool', 'pool'].includes(layer.type)) { const k = layer.kernel_size ?? 2; output(k, layer.stride ?? k, layer.padding ?? 0) }
     else if (layer.type === 'global_avg_pool') { height = 1; width = 1 }
     else if (layer.type === 'flatten') { flat = true; channels = channels * height * width }

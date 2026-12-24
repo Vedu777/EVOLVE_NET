@@ -10,7 +10,7 @@ import { PageTitle, SummaryRow } from './ui'
 
 const algorithms = [['random_search', 'Random Search'], ['genetic_algorithm', 'Genetic Algorithm'], ['hill_climbing', 'Hill Climbing'], ['simulated_annealing', 'Simulated Annealing'], ['nsga2', 'NSGA-II']]
 
-const initialForm = { name: 'Image classification search', dataset_id: '', algorithm: 'random_search', objectives: ['accuracy'], seed: 42, input_height: 64, input_width: 64, population_size: 2, generations: 2, evaluation_budget: 4, epochs: 1, batch_size: 16, max_batches: null, device: 'auto', validation_fraction: .15, test_fraction: .15, stratified_split: true, constraints: {}, max_depth: 8, max_channels: 32, max_width: 64, phase4_robustness: false, phase4_calibration: false, use_meta_controller: false, adaptive_search: false, n_seeds: 1, compare_baseline: false, final_retrain_epochs: 0 }
+const initialForm = { name: 'Image classification search', dataset_id: '', algorithm: 'random_search', objectives: ['accuracy'], seed: 42, input_height: 64, input_width: 64, population_size: 2, generations: 2, evaluation_budget: 4, epochs: 1, batch_size: 16, max_batches: null, device: 'auto', validation_fraction: .15, test_fraction: .15, stratified_split: true, constraints: {}, max_depth: 8, max_channels: 32, max_width: 64, phase4_robustness: false, phase4_calibration: false, use_meta_controller: false, adaptive_search: false, n_seeds: 1, compare_baseline: false, final_retrain_epochs: 0, learning_rate: .001, optimizer: 'adam', weight_decay: 0, lr_scheduler: 'none', patience: 3, horizontal_flip: false, random_crop_padding: 0, color_jitter: 0, early_pruning: false, kernel_options: [3], depthwise_separable: false }
 
 export function NewExperiment({ datasets, token, created }: { datasets: Dataset[]; token: string | undefined; created: () => void }) {
   const [form, setForm] = useState<any>(initialForm)
@@ -129,6 +129,28 @@ export function NewExperiment({ datasets, token, created }: { datasets: Dataset[
         <label>Image width<input type="number" min={16} max={512} value={form.input_width} onChange={e => update('input_width', +e.target.value)} /></label>
         <label htmlFor="f-cap"><span className="field-title">Train/validation batch cap (blank = full dataset)<Hint id="max_batches" /></span><input id="f-cap" aria-label="Train and validation batch cap" type="number" min={1} value={form.max_batches ?? ''} placeholder="Unlimited" onChange={e => update('max_batches', e.target.value == '' ? null : +e.target.value)} /></label>
       </div>
+        <div className="split-line" /><div className="eyebrow">TRAINING</div>
+        <div className="form-row">
+          <label htmlFor="f-lr"><span className="field-title">Learning rate<Hint id="learning_rate" /></span><input id="f-lr" aria-label="Learning rate" type="number" min={0.000001} max={1} step="any" value={form.learning_rate} onChange={e => update('learning_rate', +e.target.value)} /></label>
+          <label htmlFor="f-optimizer"><span className="field-title">Optimizer<Hint id="optimizer" /></span><select id="f-optimizer" aria-label="Optimizer" value={form.optimizer} onChange={e => update('optimizer', e.target.value)}><option value="adam">Adam</option><option value="adamw">AdamW</option><option value="sgd">SGD with momentum</option></select></label>
+          <label htmlFor="f-scheduler"><span className="field-title">Learning rate schedule<Hint id="lr_scheduler" /></span><select id="f-scheduler" aria-label="Learning rate schedule" value={form.lr_scheduler} onChange={e => update('lr_scheduler', e.target.value)}><option value="none">Constant</option><option value="cosine">Cosine</option><option value="step">Step</option></select></label>
+          <label htmlFor="f-decay"><span className="field-title">Weight decay<Hint id="weight_decay" /></span><input id="f-decay" aria-label="Weight decay" type="number" min={0} max={1} step="any" value={form.weight_decay} onChange={e => update('weight_decay', +e.target.value)} /></label>
+          <label htmlFor="f-patience"><span className="field-title">Early-stopping patience<Hint id="patience" /></span><input id="f-patience" aria-label="Early-stopping patience" type="number" min={0} max={500} value={form.patience} onChange={e => update('patience', +e.target.value)} /></label>
+          <label htmlFor="f-crop"><span className="field-title">Random shift, pixels<Hint id="random_crop_padding" /></span><input id="f-crop" aria-label="Random shift in pixels" type="number" min={0} max={16} value={form.random_crop_padding} onChange={e => update('random_crop_padding', +e.target.value)} /></label>
+          <label htmlFor="f-jitter"><span className="field-title">Brightness and contrast jitter<Hint id="color_jitter" /></span><input id="f-jitter" aria-label="Brightness and contrast jitter" type="number" min={0} max={0.5} step={0.05} value={form.color_jitter} onChange={e => update('color_jitter', +e.target.value)} /></label>
+        </div>
+        <div className="check-row">
+          <label><input type="checkbox" checked={form.horizontal_flip} onChange={e => update('horizontal_flip', e.target.checked)} /> Random horizontal flip</label><Hint id="horizontal_flip" />
+          <label><input type="checkbox" checked={form.early_pruning} onChange={e => update('early_pruning', e.target.checked)} /> Stop weak candidates early</label><Hint id="early_pruning" />
+        </div>
+        <div className="split-line" /><div className="eyebrow">SEARCH SPACE</div>
+        <div className="form-row">
+          <label htmlFor="f-kernels"><span className="field-title">Kernel sizes to try<Hint id="kernel_options" /></span><select id="f-kernels" aria-label="Kernel sizes to try" value={form.kernel_options.join(',')} onChange={e => update('kernel_options', e.target.value.split(',').map(Number))}><option value="3">3×3 only</option><option value="3,5">3×3 and 5×5</option><option value="3,5,7">3×3, 5×5 and 7×7</option></select></label>
+        </div>
+        <div className="check-row">
+          <label><input type="checkbox" checked={form.depthwise_separable} onChange={e => update('depthwise_separable', e.target.checked)} /> Allow depthwise separable layers</label><Hint id="depthwise_separable" />
+        </div>
+        <div className="split-line" />
         <div className="check-row">
           <label><input type="checkbox" checked={form.phase4_robustness} onChange={e => update('phase4_robustness', e.target.checked)} /> Evaluate corruption robustness</label><Hint id="robustness" />
           <label><input type="checkbox" checked={form.phase4_calibration} onChange={e => update('phase4_calibration', e.target.checked)} /> Calibration analysis</label><Hint id="calibration" />

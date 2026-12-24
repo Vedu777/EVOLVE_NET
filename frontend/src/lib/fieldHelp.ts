@@ -27,6 +27,17 @@ export const fieldHelp = {
   n_seeds: { label: 'Run on several seeds', short: 'Repeats the search with different random seeds on the same data split, then shows the average and spread. Takes that many times longer.', typical: '1 to explore, 3 or more before making claims.' },
   compare_baseline: { label: 'Compare with simple baselines', short: 'Also trains two fixed standard networks with the same settings, so you can see whether the search was worth it.', typical: 'On for a final run.' },
   final_retrain: { label: 'Final retrain epochs', short: 'Trains the chosen design again from scratch for longer. 0 turns it off.', typical: '0, or 20 to 50 for a model you will use.' },
+  learning_rate: { label: 'Learning rate', short: 'How big a step the model takes each time it corrects itself. Too high and it never settles; too low and it learns slowly.', typical: '0.001 for Adam, 0.01 to 0.1 for SGD.' },
+  optimizer: { label: 'Optimizer', short: 'The rule used to correct the model after each batch.', typical: 'Adam.' },
+  lr_scheduler: { label: 'Learning rate schedule', short: 'Shrinks the learning rate as training goes on. Cosine lowers it smoothly; Step cuts it to a tenth twice.', typical: 'Constant for short runs, Cosine for 10 or more epochs.' },
+  weight_decay: { label: 'Weight decay', short: 'Gently pushes the model towards simpler answers, which can reduce memorising.', typical: '0, or 0.0001.' },
+  patience: { label: 'Early-stopping patience', short: 'Ends a candidate after this many epochs in a row without a better validation loss. 0 turns it off.', typical: '3.' },
+  random_crop_padding: { label: 'Random shift', short: 'Moves each training image by a few pixels, so the model does not rely on exact position. 0 turns it off.', typical: '0, or 4 for 32 to 64 pixel images.' },
+  color_jitter: { label: 'Brightness and contrast jitter', short: 'Randomly changes the brightness and contrast of training images. 0 turns it off.', typical: '0, or 0.2 for photos.' },
+  horizontal_flip: { label: 'Random horizontal flip', short: 'Mirrors some training images. Leave it off if left and right matter, such as letters or arrows.', typical: 'On for photos of objects or animals.' },
+  early_pruning: { label: 'Stop weak candidates early', short: 'Ends a design that is below the middle of the earlier ones at the same epoch. Saves time, but can drop a slow starter. Needs 3 or more epochs.', typical: 'Off unless the search is too slow.' },
+  kernel_options: { label: 'Kernel sizes', short: 'How large a patch of the image each filter looks at. Bigger sizes see more but cost more.', typical: '3×3 only.' },
+  depthwise_separable: { label: 'Depthwise separable layers', short: 'A lighter kind of convolution that uses far fewer numbers. Useful when you need a small or fast model.', typical: 'Off unless size or speed matters.' },
 } satisfies Record<string, FieldHelp>
 
 export type FieldId = keyof typeof fieldHelp

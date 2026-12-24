@@ -47,6 +47,17 @@ class ExperimentCreate(BaseModel):
     max_depth: int=Field(default=12,ge=2,le=24)
     max_channels: int=Field(default=64,ge=1,le=512)
     max_width: int=Field(default=128,ge=1,le=2048)
+    learning_rate: float=Field(default=.001,gt=0,le=1)
+    optimizer: Literal["adam","adamw","sgd"]="adam"
+    weight_decay: float=Field(default=0.0,ge=0,le=1)
+    lr_scheduler: Literal["none","cosine","step"]="none"
+    patience: int=Field(default=3,ge=0,le=500)
+    horizontal_flip: bool=False
+    random_crop_padding: int=Field(default=0,ge=0,le=16)
+    color_jitter: float=Field(default=0.0,ge=0,le=.5)
+    early_pruning: bool=False
+    kernel_options: list[Literal[3,5,7]]=Field(default_factory=lambda:[3],min_length=1,max_length=3)
+    depthwise_separable: bool=False
 
     @model_validator(mode="after")
     def validate_adaptive_search(self):

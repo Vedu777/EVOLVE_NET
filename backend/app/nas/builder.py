@@ -24,6 +24,21 @@ class ResidualBlock(nn.Module):
         return self.activation(x+residual)
 
 
+class DepthwiseSeparableBlock(nn.Module):
+    """A per-channel spatial convolution followed by a 1x1 convolution that mixes channels."""
+    def __init__(self, in_channels, out_channels, kernel_size=3, stride=1):
+        super().__init__()
+        self.depthwise=nn.Conv2d(in_channels,in_channels,kernel_size,stride,kernel_size//2,groups=in_channels,bias=False)
+        self.norm1=nn.BatchNorm2d(in_channels)
+        self.pointwise=nn.Conv2d(in_channels,out_channels,1,bias=False)
+        self.norm2=nn.BatchNorm2d(out_channels)
+        self.activation=nn.ReLU()
+
+    def forward(self,x):
+        x=self.activation(self.norm1(self.depthwise(x)))
+        return self.activation(self.norm2(self.pointwise(x)))
+
+
 class BuiltModel(nn.Module):
     def __init__(self, genome: Genome):
         super().__init__()
@@ -40,6 +55,11 @@ class BuiltModel(nn.Module):
             elif kind == "residual":
                 stride=p.get("stride",1); kernel=p.get("kernel_size",3)
                 modules.append(ResidualBlock(c,p["out_channels"],kernel,stride))
+                h=(h+stride-1)//stride; w=(w+stride-1)//stride
+                c=p["out_channels"]
+            elif kind == "depthwise_separable":
+                stride=p.get("stride",1)
+                modules.append(DepthwiseSeparableBlock(c,p["out_channels"],p.get("kernel_size",3),stride))
                 h=(h+stride-1)//stride; w=(w+stride-1)//stride
                 c=p["out_channels"]
             elif kind in ("max_pool", "avg_pool", "pool"):

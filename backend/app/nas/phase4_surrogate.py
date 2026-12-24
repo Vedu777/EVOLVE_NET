@@ -46,7 +46,7 @@ def surrogate_features(genome,context=None,metrics=None):
     context=dict(context or {}); metrics=dict(metrics or {})
     layers=parsed.layers; counts={}
     for gene in layers: counts[gene.type]=counts.get(gene.type,0)+1
-    convs=[gene for gene in layers if gene.type in ("conv","residual")]
+    convs=[gene for gene in layers if gene.type in ("conv","residual","depthwise_separable")]
     dense=[gene for gene in layers if gene.type=="linear"]
     kernels=[int(gene.params.get("kernel_size",3)) for gene in convs]
     channels=[int(gene.params.get("out_channels",0)) for gene in convs]

@@ -385,3 +385,19 @@ An existing database needs one upgrade before running this version locally (Dock
 - **Try with sample data:** in Dataset laboratory, the guide, or the experiment builder. It creates a built-in shapes dataset and opens a short search (the Quick preset with 15 epochs on every image).
 - **Use this model:** the downloaded bundle runs with `python predict.py image.png` and needs only `torch` and `Pillow`.
 - **HTML report:** a single file with the results of a run or seed group. Print it to save a PDF.
+
+## Training and search options
+
+All are optional and sit under **Advanced settings** in the experiment builder. Leaving them alone gives the same behaviour as before they existed.
+
+| Setting (request field) | Default | What it does |
+|---|---|---|
+| `learning_rate`, `optimizer` (`adam`, `adamw`, `sgd`), `weight_decay` | 0.001, `adam`, 0 | How each candidate is trained |
+| `lr_scheduler` (`none`, `cosine`, `step`) | `none` | Lowers the learning rate during training |
+| `patience` | 3 | Early stopping on validation loss; 0 turns it off |
+| `horizontal_flip`, `random_crop_padding` (0 to 16), `color_jitter` (0 to 0.5) | off | Random changes to training images only |
+| `early_pruning` | off | Stops a candidate that is below the median of earlier ones at the same epoch (from epoch 2, after 3 candidates) |
+| `kernel_options` (3, 5, 7) | `[3]` | Filter sizes the search may use |
+| `depthwise_separable` | off | Lets the search use lighter depthwise separable layers |
+
+Pruned candidates keep their best score so far, are flagged in the results, still count against the evaluation budget, and are not added to the architecture memory. A surrogate model is not used when depthwise separable layers are enabled. Measured effect of pruning: [docs/pruning_study.md](docs/pruning_study.md).

@@ -1,13 +1,13 @@
 """Reproducible generation and genetic operators for valid CNN genomes."""
 import random
-from .genome import Genome, LayerGene, validate_genome
+from .genome import CONV_BLOCKS, Genome, LayerGene, validate_genome
 
 
 class RandomGenerator:
     def __init__(self, input_shape=(3, 32, 32), num_classes=10, seed=0,
                  min_conv=1, max_conv=3, max_channels=128, max_width=256, max_depth=24,
                  channel_options=(16,32,64,128), hidden_width_options=(32,64,128,256),
-                 kernel_options=(3,), activation_options=("relu","gelu"),dropout_rates=(.2,)):
+                 kernel_options=(3,), activation_options=("relu","gelu"),dropout_rates=(.2,), depthwise=False):
         if min_conv < 1 or max_conv < min_conv: raise ValueError("Invalid convolution depth range")
         if max_channels < 1 or max_width < 1 or max_depth < 6: raise ValueError("Architecture limits are too small")
         self.input_shape, self.num_classes = tuple(input_shape), num_classes
@@ -21,6 +21,9 @@ class RandomGenerator:
                                           if int(value) in (1,3,5,7)}))
         self.activation_options=tuple(dict.fromkeys(activation_options))
         self.dropout_rates=tuple(sorted({float(value) for value in dropout_rates if 0<=float(value)<1}))
+        self.depthwise=bool(depthwise)
+        if self.depthwise and not any(value>1 for value in self.kernel_options):
+            raise ValueError("Depthwise separable blocks need a kernel size of 3 or more")
         self._injected_genomes=[]
         if not self.channel_options or not self.hidden_width_options or not self.kernel_options or not self.dropout_rates:
             raise ValueError("Configured channel, hidden-width, and kernel choices must include valid values")
@@ -37,9 +40,13 @@ class RandomGenerator:
             layers = []
             for _ in range(self.rng.randint(self.min_conv, self.max_conv)):
                 channels = self.rng.choice(self.channel_options)
-                if self.rng.random() < .2:
+                roll = self.rng.random()
+                if roll < .2:
                     layers.append(LayerGene("residual",{"out_channels":channels,"kernel_size":self.rng.choice(self.kernel_options),
                         "stride":self.rng.choice([1,2])}))
+                elif self.depthwise and roll < .45:
+                    layers.append(LayerGene("depthwise_separable",{"out_channels":channels,
+                        "kernel_size":self.rng.choice([k for k in self.kernel_options if k>1]),"stride":self.rng.choice([1,2])}))
                 else:
                     kernel=self.rng.choice(self.kernel_options)
                     layers += [LayerGene("conv", {"out_channels": channels, "kernel_size": kernel, "padding": kernel//2}),
@@ -94,20 +101,23 @@ def generator_operator_options(generator):
             "hidden_width_options":getattr(generator,"hidden_width_options",(32,64,128,256)),
             "kernel_options":getattr(generator,"kernel_options",(1,3,5)),
             "activation_options":getattr(generator,"activation_options",("relu","leaky_relu","gelu")),
-            "dropout_rates":getattr(generator,"dropout_rates",(0.0,.1,.25,.4,.5))}
+            "dropout_rates":getattr(generator,"dropout_rates",(0.0,.1,.25,.4,.5)),
+            "depthwise":getattr(generator,"depthwise",False)}
 
 
 def mutate(genome, rng=None, *, max_channels=512, max_width=2048, max_depth=24,
            channel_options=(16,32,64,128), hidden_width_options=(32,64,128,256),
            kernel_options=(1,3,5,7), activation_options=("relu","leaky_relu","gelu"),
-           dropout_rates=(0.0,.1,.25,.4,.5)):
+           dropout_rates=(0.0,.1,.25,.4,.5), depthwise=False):
     rng = rng or random.Random()
     choices = ["channels", "kernel", "activation", "dropout", "dense", "pooling", "residual", "add_conv", "remove_conv"]
+    if depthwise: choices.append("depthwise")
+    separable_kernels=[int(x) for x in kernel_options if int(x) in (3,5,7)]
     for operation in rng.sample(choices, len(choices)):
         child = genome.clone()
         convs = [i for i, gene in enumerate(child.layers) if gene.type == "conv"]
-        feature_blocks = [i for i, gene in enumerate(child.layers) if gene.type in ("conv","residual")]
-        blocks = [i for i,gene in enumerate(child.layers) if gene.type in ("conv","residual")]
+        feature_blocks = [i for i, gene in enumerate(child.layers) if gene.type in CONV_BLOCKS]
+        blocks = [i for i,gene in enumerate(child.layers) if gene.type in CONV_BLOCKS]
         flatten = next(i for i, gene in enumerate(child.layers) if gene.type == "flatten")
         classifier = next(i for i, gene in enumerate(child.layers) if gene.type == "classifier")
         head = child.layers[flatten + 1:classifier]
@@ -120,6 +130,7 @@ def mutate(genome, rng=None, *, max_channels=512, max_width=2048, max_depth=24,
             kernel = rng.choice([int(x) for x in kernel_options if int(x) in (1,3,5,7)])
             gene.params["kernel_size"] = kernel
             if gene.type == "conv": gene.params["padding"] = kernel // 2
+            if gene.type == "depthwise_separable" and kernel == 1: continue
         elif operation == "activation":
             activations = [i for i, gene in enumerate(child.layers) if gene.type in ("relu", "leaky_relu", "gelu")]
             if activations:
@@ -163,6 +174,21 @@ def mutate(genome, rng=None, *, max_channels=512, max_width=2048, max_depth=24,
                 if position+2 < len(child.layers) and child.layers[position+1].type=="batch_norm":
                     child.layers[position:position+3]=[LayerGene("residual",{"out_channels":gene.params["out_channels"],
                         "kernel_size":gene.params["kernel_size"],"stride":gene.params.get("stride",1)})]
+        elif operation == "depthwise" and separable_kernels:
+            separable=[i for i,gene in enumerate(child.layers) if gene.type=="depthwise_separable"]
+            if separable and (not convs or rng.random()<.5):
+                position=rng.choice(separable); gene=child.layers[position]
+                child.layers[position:position+1]=[LayerGene("conv",{"out_channels":gene.params["out_channels"],
+                    "kernel_size":gene.params["kernel_size"],"padding":gene.params["kernel_size"]//2,
+                    "stride":gene.params.get("stride",1)}),LayerGene("batch_norm"),LayerGene("relu")]
+            elif convs:
+                position=rng.choice(convs); gene=child.layers[position]
+                kernel=gene.params["kernel_size"] if gene.params["kernel_size"] in separable_kernels else rng.choice(separable_kernels)
+                # The block brings its own normalisation and activation, so drop the ones that followed.
+                end=position+1
+                while end < len(child.layers) and child.layers[end].type in ("batch_norm","relu","leaky_relu","gelu"): end+=1
+                child.layers[position:end]=[LayerGene("depthwise_separable",{"out_channels":gene.params["out_channels"],
+                    "kernel_size":kernel,"stride":min(2,gene.params.get("stride",1))})]
         elif operation == "add_conv" and len(blocks) < 5:
             position = next(i for i, gene in enumerate(child.layers) if gene.type == "global_avg_pool")
             channels = rng.choice([int(x) for x in channel_options if int(x)<=max_channels])
@@ -188,7 +214,7 @@ def crossover(left, right, rng=None, *, max_channels=512, max_width=2048, max_de
     rng = rng or random.Random()
     child = left.clone()
     def convolution_blocks(genome):
-        conv_positions=[i for i,gene in enumerate(genome.layers) if gene.type in ("conv","residual")]
+        conv_positions=[i for i,gene in enumerate(genome.layers) if gene.type in CONV_BLOCKS]
         pool_position=next(i for i,gene in enumerate(genome.layers) if gene.type == "global_avg_pool")
         return [genome.layers[start:(conv_positions[i+1] if i+1 < len(conv_positions) else pool_position)]
                 for i,start in enumerate(conv_positions)]

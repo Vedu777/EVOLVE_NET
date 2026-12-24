@@ -58,6 +58,23 @@ def _json_safe(value):
     return value
 
 
+def _engine_options(config):
+    """Training and search-space choices; jobs queued before these existed get the old defaults."""
+    from .nas.runner import DEFAULT_LAYER_TYPES
+    options=dict(learning_rate=float(config.get("learning_rate") or .001),
+        optimizer=config.get("optimizer") or "adam",weight_decay=float(config.get("weight_decay") or 0),
+        lr_scheduler=config.get("lr_scheduler") or "none",
+        patience=int(3 if config.get("patience") is None else config["patience"]),
+        horizontal_flip=bool(config.get("horizontal_flip")),
+        random_crop_padding=int(config.get("random_crop_padding") or 0),
+        color_jitter=float(config.get("color_jitter") or 0),
+        early_pruning=bool(config.get("early_pruning")),
+        kernel_options=tuple(config.get("kernel_options") or (3,)))
+    if config.get("depthwise_separable"):
+        options["layer_types"]=(*DEFAULT_LAYER_TYPES,"depthwise_separable")
+    return options
+
+
 def _execute_job(client,job):
     import json,torch
     from .nas.data import image_folder_dataset,image_folder_partitions
@@ -95,6 +112,7 @@ def _execute_job(client,job):
     def is_cancelled():
         response=client.get(f"/api/v1/worker/jobs/{external_id}/state");response.raise_for_status()
         return bool(response.json().get("cancel_requested"))
+    engine_options=_engine_options(config)
     common_options=dict(dataset_object=dataset,dataset_metadata=metadata,dataset_split_indices=split_indices,
         dataset_name=metadata.get("name"),experiment_name=config["name"],output=run_output,artifact_root=artifact_root,
         seed=int(config["seed"]),population_size=int(config["population_size"]),generations=int(config["generations"]),
@@ -116,6 +134,7 @@ def _execute_job(client,job):
         surrogate_candidate_pool_size=int(config.get("surrogate_candidate_pool_size",0)),
         robustness_config=({"enabled":True,"severities":[.2,.5]} if config.get("phase4_robustness") else None),
         calibration_config=({"enabled":True} if config.get("phase4_calibration") else None))
+    common_options.update(engine_options)
     if config.get("adaptive_search"):
         if not controller_path:raise RuntimeError("Adaptive search requires EVOLVE_META_CONTROLLER_PATH on the compute worker")
         from .nas.meta_controller import MetaSearchController
@@ -149,7 +168,8 @@ def _execute_job(client,job):
             "surrogate_model_path":os.getenv("EVOLVE_SURROGATE_MODEL_PATH") if config.get("surrogate_candidate_pool_size") else None,
             "surrogate_candidate_pool_size":int(config.get("surrogate_candidate_pool_size",0)),
             "robustness_config":({"enabled":True,"severities":[.2,.5]} if config.get("phase4_robustness") else None),
-            "calibration_config":({"enabled":True} if config.get("phase4_calibration") else None)}
+            "calibration_config":({"enabled":True} if config.get("phase4_calibration") else None),
+            **engine_options}
         result=run_adaptive_experiment(problem,controller,output=run_output,seed=int(config["seed"]),
             evaluation_budget=int(config["evaluation_budget"]),dataset_object=dataset,dataset_metadata=metadata,
             dataset_split_indices=split_indices,runner_options=adaptive_options,

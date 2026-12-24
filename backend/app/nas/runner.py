@@ -18,11 +18,15 @@ from .genome import Genome, validate_genome
 from .objectives import constraint_violations, pareto_front, resolve_objectives, scalar_fitness
 from .storage import ExperimentStore, save_genome
 from .training import TrainingConfig, train_model, resolve_device
+from .pruning import should_prune
 from .phase3_features import extract_search_space_features, FEATURE_NORMALIZATION_RULES
 from .phase3_monitoring import build_search_state, monitoring_snapshot
 from .search_doctor import SearchDoctor, DoctorConfig
 
 logger=logging.getLogger(__name__)
+
+DEFAULT_LAYER_TYPES=("conv","residual","max_pool","avg_pool","global_avg_pool",
+    "batch_norm","flatten","linear","relu","leaky_relu","gelu","dropout","classifier")
 
 
 def run_experiment(*, dataset_path=None, dataset_name=None, experiment_name=None, problem_id=None,
@@ -42,8 +46,7 @@ def run_experiment(*, dataset_path=None, dataset_name=None, experiment_name=None
                    channel_options=(16,32,64,128), hidden_width_options=(32,64,128,256),
                    kernel_options=(3,), activation_options=("relu","gelu"),
                    dropout_rates=(.2,),
-                   layer_types=("conv","residual","max_pool","avg_pool","global_avg_pool",
-                       "batch_norm","flatten","linear","relu","leaky_relu","gelu","dropout","classifier"),
+                   layer_types=DEFAULT_LAYER_TYPES,
                    min_depth_layers=4,
                    mutation_rate=.3, crossover_rate=.7, elite_size=1,
                    selection="tournament", tournament_size=3,
@@ -58,7 +61,8 @@ def run_experiment(*, dataset_path=None, dataset_name=None, experiment_name=None
                    surrogate_model_path=None,surrogate_candidate_pool_size=0,
                    surrogate_exploration_fraction=.25,robustness_config=None,
                    calibration_config=None,cluster_config=None,surrogate_update_frequency=0,
-                   memory_reuse_filters=None):
+                   memory_reuse_filters=None,lr_scheduler="none",random_crop_padding=0,color_jitter=0.0,
+                   early_pruning=False):
     scalar_algorithms=("genetic_algorithm", "genetic-algorithm", "genetic",
                        "hill_climbing", "simulated_annealing")
     if not 0<=memory_reuse_ratio<=1:raise ValueError("memory_reuse_ratio must be in [0,1]")
@@ -110,7 +114,8 @@ def run_experiment(*, dataset_path=None, dataset_name=None, experiment_name=None
     (train_loader, val_loader, test_loader), split=make_loaders(
         dataset,batch_size=batch_size,validation_fraction=validation_fraction,
         test_fraction=test_fraction,seed=seed if split_seed is None else split_seed,num_workers=num_workers,
-        horizontal_flip=horizontal_flip,split_indices_override=dataset_split_indices,stratified=stratified_split)
+        horizontal_flip=horizontal_flip,split_indices_override=dataset_split_indices,stratified=stratified_split,
+        random_crop_padding=random_crop_padding,color_jitter=color_jitter)
     memory=None; memory_provenance=None
     imported_candidates=list(initial_candidate_genomes or ())
     if architecture_memory_path:
@@ -135,7 +140,7 @@ def run_experiment(*, dataset_path=None, dataset_name=None, experiment_name=None
     training_config=TrainingConfig(epochs=epochs,learning_rate=learning_rate,
         weight_decay=weight_decay,optimizer=optimizer,patience=patience,
         min_delta=min_delta,monitor=monitor,device=device,
-        seed=seed if training_seed is None else training_seed,max_batches=max_batches)
+        seed=seed if training_seed is None else training_seed,max_batches=max_batches,lr_scheduler=lr_scheduler)
     algorithm_options=algorithm_options or {}
     search_config={"algorithm":algorithm, "population_size":population_size,
         "generations":generations, "mutation_rate":mutation_rate,
@@ -154,6 +159,9 @@ def run_experiment(*, dataset_path=None, dataset_name=None, experiment_name=None
                 "problem_id":problem_id,"dataset":metadata,
                 "training":asdict(training_config), "search":search_config,
                 "seed_protocol":run_seed_protocol,
+                "augmentation":{"horizontal_flip":bool(horizontal_flip),
+                    "random_crop_padding":int(random_crop_padding),"color_jitter":float(color_jitter)},
+                "early_pruning":bool(early_pruning),
                 "search_doctor":dict(search_doctor_config or {}),
                 "transferred_candidate_count":len(imported_candidates),
                 "phase4":{"architecture_memory_path":str(architecture_memory_path) if architecture_memory_path else None,
@@ -235,8 +243,9 @@ def run_experiment(*, dataset_path=None, dataset_name=None, experiment_name=None
         max_conv=max_conv,max_channels=max_channels,max_width=max_width,max_depth=max_depth,
         channel_options=channel_options,hidden_width_options=hidden_width_options,
         kernel_options=kernel_options,activation_options=activation_options,
-        dropout_rates=dropout_rates)
+        dropout_rates=dropout_rates,depthwise="depthwise_separable" in layer_types)
     surrogate_predictions={}
+    earlier_curves=[]
     for raw in imported_candidates:
         try:
             genome=raw if isinstance(raw,Genome) else Genome.from_dict(raw)
@@ -258,6 +267,8 @@ def run_experiment(*, dataset_path=None, dataset_name=None, experiment_name=None
             "constraints":constraints or {}},"hardware":{"device":device}}
         surrogate_objectives=tuple(item.name for item in selected_objectives)
         try:
+            if arch_generator.depthwise:
+                raise ValueError("Surrogate not applicable: it was not trained on depthwise separable blocks")
             ranking=surrogate.rank_candidates(pool,context=context,objectives=surrogate_objectives,
                 direct_evaluation_count=max(1,min(population_size,evaluation_budget or population_size)),
                 exploration_fraction=surrogate_exploration_fraction,seed=seed)
@@ -290,7 +301,15 @@ def run_experiment(*, dataset_path=None, dataset_name=None, experiment_name=None
         evaluation_start=time.perf_counter()
         try:
             model=build_model(genome)
-            training=train_model(model,train_loader,val_loader,training_config,checkpoint,genome=genome)
+            curve=[]
+            def prune(epoch,validation):
+                curve.append(validation["accuracy"])
+                return should_prune(epoch,validation["accuracy"],earlier_curves)
+            training=train_model(model,train_loader,val_loader,training_config,checkpoint,genome=genome,
+                prune_callback=prune if early_pruning else None)
+            if early_pruning:
+                # The callback is not called after the last epoch, so read the curve from the history.
+                earlier_curves.append([row["validation"]["accuracy"] for row in training["history"]])
             measured=evaluate_model(model,val_loader,device)
             if robustness_config or "robustness" in objectives or "robustness_accuracy" in objectives:
                 if robustness_config:
@@ -315,6 +334,12 @@ def run_experiment(*, dataset_path=None, dataset_name=None, experiment_name=None
                     "history":training["history"],"training_history":training["history"],
                     "best_epoch":training["best_epoch"],
                     "checkpoint_path":str(checkpoint)}
+            if training["pruned_at_epoch"]:
+                epochs_run=len(training["history"])
+                result.update(pruned=True,pruned_at_epoch=training["pruned_at_epoch"],
+                    pruned_validation_accuracy=training["history"][-1]["validation"]["accuracy"],
+                    # An upper bound: early stopping might also have ended this candidate sooner.
+                    seconds_saved_estimate=training["training_seconds"]/epochs_run*(training_config.epochs-epochs_run))
             if result_prediction:
                 result["surrogate_prediction"]=result_prediction
                 result["surrogate_prediction_errors"]=record_prediction_errors(result_prediction,measured)
@@ -437,6 +462,11 @@ def run_experiment(*, dataset_path=None, dataset_name=None, experiment_name=None
                 row.setdefault("iteration", row.get("generation", index))
                 stored["generations"].append(row)
         stored["architecture_lineage"].update(result["lineage"])
+        if early_pruning:
+            skipped=[item["metrics"] for item in stored["evaluations"]
+                     if isinstance(item.get("metrics"),dict) and item["metrics"].get("pruned")]
+            stored["pruned_candidate_count"]=len(skipped)
+            stored["search_seconds_saved_estimate"]=sum(item.get("seconds_saved_estimate",0) for item in skipped)
         evaluated=[item for item in stored["evaluations"]
                    if item.get("status")=="completed" and isinstance(item.get("metrics"),dict)]
         observed_front=pareto_front([item["metrics"] for item in evaluated],selected_objectives)

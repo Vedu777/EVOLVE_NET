@@ -7,6 +7,10 @@ import json
 from typing import Any
 
 
+# Layer types that carry out_channels and kernel_size and can be added, removed or recombined.
+CONV_BLOCKS = ("conv", "residual", "depthwise_separable")
+
+
 @dataclass
 class LayerGene:
     type: str
@@ -81,6 +85,16 @@ def validate_genome(genome: Genome, *, max_depth: int = 24,
             height=(height+2*padding-kernel)//stride+1
             width=(width+2*padding-kernel)//stride+1
             if min(height,width)<1: raise ValueError(f"Residual block at layer {index} has invalid output shape")
+            channels=out
+        elif kind == "depthwise_separable":
+            out, kernel = int(p.get("out_channels",0)), int(p.get("kernel_size",3))
+            stride=int(p.get("stride",1))
+            if flattened or out < 1 or out > max_channels or kernel not in (3,5,7) or stride not in (1,2):
+                raise ValueError(f"Invalid depthwise separable block at layer {index}")
+            padding=kernel//2
+            height=(height+2*padding-kernel)//stride+1
+            width=(width+2*padding-kernel)//stride+1
+            if min(height,width)<1: raise ValueError(f"Depthwise separable block at layer {index} has invalid output shape")
             channels=out
         elif kind in ("max_pool", "avg_pool", "pool"):
             pool_type = p.get("pool_type", "max")

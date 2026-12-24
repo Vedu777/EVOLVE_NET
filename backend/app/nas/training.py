@@ -19,6 +19,7 @@ class TrainingConfig:
     device: str = "auto"
     seed: int = 0
     max_batches: int | None = None
+    lr_scheduler: str = "none"
 
 
 def resolve_device(requested="auto"):
@@ -58,7 +59,15 @@ def _pass(model, loader, loss_fn, device, optimizer=None, max_batches=None):
     return {"loss": loss_sum/count, "accuracy": correct/count, "sample_count": count}
 
 
-def train_model(model, train_loader, validation_loader, config=None, checkpoint_path=None, genome=None):
+def _scheduler(name, optimizer, epochs):
+    if name == "none": return None
+    if name == "cosine": return torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs)
+    if name == "step": return torch.optim.lr_scheduler.StepLR(optimizer, step_size=max(1, epochs // 3), gamma=.1)
+    raise ValueError("lr_scheduler must be 'none', 'cosine' or 'step'")
+
+
+def train_model(model, train_loader, validation_loader, config=None, checkpoint_path=None, genome=None,
+                prune_callback=None):
     config = config or TrainingConfig()
     if config.epochs < 1: raise ValueError("epochs must be at least one")
     if config.learning_rate <= 0 or config.weight_decay < 0: raise ValueError("Invalid optimizer parameters")
@@ -75,13 +84,17 @@ def train_model(model, train_loader, validation_loader, config=None, checkpoint_
     if optimizer_name == "adam": optimizer = torch.optim.Adam(model.parameters(), lr=config.learning_rate, weight_decay=config.weight_decay)
     elif optimizer_name == "adamw": optimizer = torch.optim.AdamW(model.parameters(), lr=config.learning_rate, weight_decay=config.weight_decay)
     elif optimizer_name == "sgd": optimizer = torch.optim.SGD(model.parameters(), lr=config.learning_rate, weight_decay=config.weight_decay, momentum=.9)
-    else: raise ValueError("optimizer must be 'adam' or 'sgd'")
+    else: raise ValueError("optimizer must be 'adam', 'adamw' or 'sgd'")
+    scheduler = _scheduler(config.lr_scheduler, optimizer, config.epochs); pruned_at = None
     loss_fn = nn.CrossEntropyLoss(); history=[]; best=None; best_state=None; best_optimizer_state=None; best_epoch=0; stale=0
     start=time.perf_counter()
     for epoch in range(config.epochs):
         tr=_pass(model, train_loader, loss_fn, device, optimizer, config.max_batches)
         va=_pass(model, validation_loader, loss_fn, device, max_batches=config.max_batches)
         history.append({"epoch": epoch+1, "train": tr, "validation": va})
+        if scheduler is not None:
+            history[-1]["learning_rate"] = optimizer.param_groups[0]["lr"]
+            scheduler.step()
         current = va["loss"] if config.monitor == "validation_loss" else va["accuracy"]
         improved = best is None or (current < best-config.min_delta if config.monitor == "validation_loss"
                                     else current > best+config.min_delta)
@@ -91,6 +104,9 @@ def train_model(model, train_loader, validation_loader, config=None, checkpoint_
             best_optimizer_state=copy.deepcopy(optimizer.state_dict())
         else: stale += 1
         if config.patience > 0 and stale >= config.patience: break
+        if prune_callback is not None and epoch+1 < config.epochs and prune_callback(epoch+1, va):
+            pruned_at = epoch+1
+            break
     if best_state is not None: model.load_state_dict(best_state)
     elapsed=time.perf_counter()-start
     if checkpoint_path:
@@ -101,4 +117,4 @@ def train_model(model, train_loader, validation_loader, config=None, checkpoint_
                     "training_config": asdict(config), "architecture_genome": genome.to_dict() if genome else None,
                     "random_seed": config.seed, "history": history}, path)
     return {"history": history, "training_seconds": elapsed, "device": str(device),
-            "best_validation_metric": best, "best_epoch": best_epoch}
+            "best_validation_metric": best, "best_epoch": best_epoch, "pruned_at_epoch": pruned_at}

@@ -38,13 +38,13 @@ def check_compatibility(record, target, *, allow_classifier_adaptation=True):
         if channel_options:
             allowed_channels={int(value) for value in channel_options}
             widths={int(gene.params.get("out_channels",0)) for gene in genome.layers
-                    if gene.type in ("conv","residual")}
+                    if gene.type in ("conv","residual","depthwise_separable")}
             if not widths.issubset(allowed_channels): reasons.append("channel_choice_not_in_target_space")
         kernel_options=architecture.get("kernel_options")
         if kernel_options:
             allowed_kernels={int(value) for value in kernel_options}
             kernels={int(gene.params.get("kernel_size",3)) for gene in genome.layers
-                     if gene.type in ("conv","residual")}
+                     if gene.type in ("conv","residual","depthwise_separable")}
             if not kernels.issubset(allowed_kernels): reasons.append("kernel_choice_not_in_target_space")
         hidden_options=architecture.get("hidden_width_options")
         if hidden_options:
