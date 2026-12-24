@@ -1,6 +1,6 @@
 """Authenticated polling compute worker; delegates all NAS work to run_experiment."""
 from __future__ import annotations
-import argparse, math, os, socket, time
+import argparse, logging, math, os, socket, threading, time
 from pathlib import Path
 import httpx
 from fastapi.encoders import jsonable_encoder
@@ -11,6 +11,57 @@ except ImportError:
     pass
 
 
+logger=logging.getLogger(__name__)
+
+
+class Heartbeat:
+    """Tell the API this job is alive while a long candidate is training."""
+    def __init__(self,beat,interval_seconds=None):
+        self.beat=beat
+        self.interval=float(interval_seconds or os.getenv("EVOLVE_WORKER_HEARTBEAT_SECONDS") or 5)
+        self._stop=threading.Event();self._thread=threading.Thread(target=self._run,daemon=True)
+
+    def _run(self):
+        while not self._stop.wait(self.interval):
+            try:self.beat()
+            except Exception as exc:logger.warning("Heartbeat failed: %s",type(exc).__name__)
+
+    def __enter__(self):
+        self._thread.start();return self
+
+    def __exit__(self,*_):
+        self._stop.set();self._thread.join(timeout=5)
+
+
+def _gpu_stats():
+    """Live GPU memory and, when NVIDIA's monitoring library is installed, utilization."""
+    stats={}
+    try:
+        import torch
+        if not torch.cuda.is_available():return stats
+        free,total=torch.cuda.mem_get_info()
+        stats.update(gpu_memory_used_bytes=int(total-free),gpu_memory_total_bytes=int(total))
+        stats["gpu_utilization"]=int(torch.cuda.utilization())
+    except Exception:pass
+    return stats
+
+
+def _find_checkpoint(job_root,architecture_id):
+    if not job_root.is_dir() or Path(architecture_id).name!=architecture_id:return None
+    return next((path for path in job_root.rglob(f"{architecture_id}.pt") if path.is_file()),None)
+
+
+def _resumable(records,earlier_job_id):
+    """Earlier candidates whose trained checkpoint is still on this machine."""
+    if not records or not earlier_job_id or Path(earlier_job_id).name!=earlier_job_id:return []
+    root=Path(os.getenv("EVOLVE_ARTIFACT_DIR","artifacts"))/"api-runs"/earlier_job_id
+    found=[]
+    for record in records:
+        path=_find_checkpoint(root,str(record.get("architecture_id") or ""))
+        if path:found.append({**record,"metrics":{**(record.get("metrics") or {}),"checkpoint_path":str(path)}})
+    return found
+
+
 def run_worker(api_url=None,token=None,worker_id=None,poll_seconds=4.0,once=False):
     api_url=(api_url or os.getenv("EVOLVE_API_URL","http://127.0.0.1:8000")).rstrip("/")
     token=token or os.getenv("EVOLVE_WORKER_TOKEN","")
@@ -18,18 +69,32 @@ def run_worker(api_url=None,token=None,worker_id=None,poll_seconds=4.0,once=Fals
     worker_id=worker_id or os.getenv("EVOLVE_WORKER_ID",socket.gethostname())
     headers={"X-Worker-Token":token};client=httpx.Client(base_url=api_url,headers=headers,timeout=30.0)
     while True:
-        response=client.post("/api/v1/worker/jobs/claim",json={"worker_id":worker_id,"capabilities":_capabilities(),"hardware":_hardware_info()})
+        try:
+            response=client.post("/api/v1/worker/jobs/claim",json={"worker_id":worker_id,"capabilities":_capabilities(),"hardware":_hardware_info()})
+            if response.status_code>=500:response.raise_for_status()
+        except (httpx.TransportError,httpx.HTTPStatusError) as exc:
+            if once:raise
+            logger.warning("Cannot reach the API (%s); trying again",type(exc).__name__)
+            time.sleep(poll_seconds);continue
         if response.status_code==204:
             if once:return False
             time.sleep(poll_seconds);continue
         response.raise_for_status();job=response.json()
-        try:_execute_job(client,job)
+        def beat(job_id=job["job_id"]):
+            client.post(f"/api/v1/worker/jobs/{job_id}/heartbeat",json={"worker_id":worker_id})
+        try:
+            with Heartbeat(beat):_execute_job(client,job)
         except KeyboardInterrupt:
-            client.post(f"/api/v1/worker/jobs/{job['job_id']}/cancelled").raise_for_status()
+            _report_outcome(client,job["job_id"],"cancelled")
         except Exception as exc:
-            try:client.post(f"/api/v1/worker/jobs/{job['job_id']}/fail",json={"error":f"{type(exc).__name__}: {exc}"}).raise_for_status()
-            except httpx.HTTPError:raise
+            _report_outcome(client,job["job_id"],"fail",{"error":f"{type(exc).__name__}: {exc}"[:12000]})
         if once:return True
+
+
+def _report_outcome(client,job_id,outcome,body=None):
+    """If the API cannot be told now, the next claim marks the job as abandoned."""
+    try:client.post(f"/api/v1/worker/jobs/{job_id}/{outcome}",json=body).raise_for_status()
+    except httpx.HTTPError as exc:logger.warning("Could not report the job as %s: %s",outcome,type(exc).__name__)
 
 
 def _capabilities():
@@ -108,7 +173,11 @@ def _execute_job(client,job):
         decision["decision_features"]=features;algorithm=decision["selected_strategy"]
     def report_progress(value):
         payload={key:val for key,val in value.items() if key!="experiment_id"}
-        client.post(f"/api/v1/worker/jobs/{external_id}/progress",json={"progress":payload}).raise_for_status()
+        client.post(f"/api/v1/worker/jobs/{external_id}/progress",json={"progress":_json_safe({**payload,**_gpu_stats()})}).raise_for_status()
+    def report_epoch(value):
+        report_progress({**value,"kind":"epoch"})
+    def report_evaluation(value):
+        client.post(f"/api/v1/worker/jobs/{external_id}/evaluations",json=_json_safe({"evaluation":value})).raise_for_status()
     def is_cancelled():
         response=client.get(f"/api/v1/worker/jobs/{external_id}/state");response.raise_for_status()
         return bool(response.json().get("cancel_requested"))
@@ -135,6 +204,11 @@ def _execute_job(client,job):
         robustness_config=({"enabled":True,"severities":[.2,.5]} if config.get("phase4_robustness") else None),
         calibration_config=({"enabled":True} if config.get("phase4_calibration") else None))
     common_options.update(engine_options)
+    common_options.update(epoch_callback=report_epoch,evaluation_callback=report_evaluation)
+    if config.get("resume_from") and not config.get("adaptive_search"):
+        resumed=_resumable(job.get("resume_evaluations"),config["resume_from"])
+        # A fresh derived seed explores new designs; the data split stays the same.
+        common_options.update(resumed_evaluations=resumed,search_seed=int(config["seed"])+1000)
     if config.get("adaptive_search"):
         if not controller_path:raise RuntimeError("Adaptive search requires EVOLVE_META_CONTROLLER_PATH on the compute worker")
         from .nas.meta_controller import MetaSearchController
@@ -169,6 +243,7 @@ def _execute_job(client,job):
             "surrogate_candidate_pool_size":int(config.get("surrogate_candidate_pool_size",0)),
             "robustness_config":({"enabled":True,"severities":[.2,.5]} if config.get("phase4_robustness") else None),
             "calibration_config":({"enabled":True} if config.get("phase4_calibration") else None),
+            "epoch_callback":report_epoch,"evaluation_callback":report_evaluation,
             **engine_options}
         result=run_adaptive_experiment(problem,controller,output=run_output,seed=int(config["seed"]),
             evaluation_budget=int(config["evaluation_budget"]),dataset_object=dataset,dataset_metadata=metadata,
@@ -179,6 +254,7 @@ def _execute_job(client,job):
     else:
         result=run_experiment(**common_options)
     if result.get("status")!="completed":raise RuntimeError("NAS engine did not complete the experiment")
+    if config.get("resume_from"):result["resumed_from"]=config["resume_from"]
     local_artifact=Path(result["artifact_dir"]);best_id=result["best_architecture_id"]
     manifest={}
     files_to_upload=[("best_checkpoint",result.get("exported_checkpoint") or f"{best_id}.pt"),("best_architecture","best_architecture.json")]

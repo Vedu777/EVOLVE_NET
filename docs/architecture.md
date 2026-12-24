@@ -66,3 +66,18 @@ Stored experiment results carry `result_schema_version`. Records without it are 
 |---|---|
 | (none) | Baseline result fields: `final_test_metrics`, `evaluations`, `dataset`, `search_history`, `artifacts`. |
 | `evolve-result-1.1` | The version marker itself. Later optional fields (for example `final_test_metrics.confusion_matrix` and `review`) are added under this scheme and are never required. |
+
+## Optional result and record fields
+
+Readers must treat every field below as possibly missing.
+
+| Field | Meaning |
+|---|---|
+| `result.final_test_metrics.confusion_matrix`, per-class scores | Test-set detail for the selected model. |
+| `result.review` | Wrong-prediction images and heat maps. |
+| `result.baseline_comparison`, `result.final_retrain` | Present only when asked for. |
+| `result.pruned_candidate_count`, `result.search_seconds_saved_estimate` | Early stopping of weak candidates. |
+| `result.resumed_from`, `result.resumed_evaluation_count` | The run continued from a stopped one. |
+| `metrics.reused_from_earlier_run` | This candidate was measured by the earlier run. |
+| `progress.current_candidate`, `epoch`, `epochs_total`, `epoch_val_accuracy`, `candidate_accuracies`, `gpu_*` | Live progress. |
+| `experiment.notes`, `tags`, `resumable_evaluations` | Organising and resuming runs. |

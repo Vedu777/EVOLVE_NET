@@ -76,7 +76,8 @@ body:has(.shell[data-theme="dark"]) {
 .shell[data-theme="dark"] tbody tr:hover { background: #17302d; }
 .shell[data-theme="dark"] .button,
 .shell[data-theme="dark"] input,
-.shell[data-theme="dark"] select { color: #e8f2ef; background: #0b1c1b; border-color: #34504c; }
+.shell[data-theme="dark"] select,
+.shell[data-theme="dark"] textarea { color: #e8f2ef; background: #0b1c1b; border-color: #34504c; }
 .shell[data-theme="dark"] .algorithm-card { color: #edf5f2; background: #142c29; border-color: #34504c; }
 .shell[data-theme="dark"] .algorithm-card.chosen { color: #073b39; background: #ff5727; border-color: #ff5727; }
 .shell[data-theme="dark"] .algorithm-card.chosen b { color: #073b39; }
@@ -359,13 +360,16 @@ body:has(.shell[data-theme="dark"]) {
 .shell[data-theme="light"] .infer-form label,
 .shell[data-theme="light"] .auth-card label { color: #315a55; }
 .shell[data-theme="light"] input,
+.shell[data-theme="light"] textarea,
 .shell[data-theme="light"] select {
   color: #153f3b;
   background: #fff;
   border-color: #bacbc6;
 }
-.shell[data-theme="light"] input::placeholder { color: #8ba09a; }
+.shell[data-theme="light"] input::placeholder,
+.shell[data-theme="light"] textarea::placeholder { color: #8ba09a; }
 .shell[data-theme="light"] input:focus,
+.shell[data-theme="light"] textarea:focus,
 .shell[data-theme="light"] select:focus {
   border-color: #f16a43;
   box-shadow: 0 0 0 3px #ff57271e;

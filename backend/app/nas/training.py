@@ -1,6 +1,7 @@
 """Minimal reproducible image-classification trainer."""
 from dataclasses import asdict, dataclass
 import copy
+import logging
 import time
 import torch
 from torch import nn
@@ -67,7 +68,7 @@ def _scheduler(name, optimizer, epochs):
 
 
 def train_model(model, train_loader, validation_loader, config=None, checkpoint_path=None, genome=None,
-                prune_callback=None):
+                prune_callback=None, epoch_callback=None):
     config = config or TrainingConfig()
     if config.epochs < 1: raise ValueError("epochs must be at least one")
     if config.learning_rate <= 0 or config.weight_decay < 0: raise ValueError("Invalid optimizer parameters")
@@ -103,6 +104,9 @@ def train_model(model, train_loader, validation_loader, config=None, checkpoint_
             best_state={k:v.detach().cpu().clone() for k,v in model.state_dict().items()}
             best_optimizer_state=copy.deepcopy(optimizer.state_dict())
         else: stale += 1
+        if epoch_callback is not None:
+            try: epoch_callback(epoch+1, config.epochs, va)
+            except Exception: logging.getLogger(__name__).exception("Epoch callback failed; training continues")
         if config.patience > 0 and stale >= config.patience: break
         if prune_callback is not None and epoch+1 < config.epochs and prune_callback(epoch+1, va):
             pruned_at = epoch+1

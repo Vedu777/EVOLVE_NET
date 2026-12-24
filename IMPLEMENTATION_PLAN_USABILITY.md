@@ -1,6 +1,6 @@
 # EVOLVE-NET: Usability, Trust and Search-Quality Implementation Plan
 
-Status: Phases 0 to 4 are implemented and merged into `master`; Phase 5 is implemented on branch `feat/better-search`; later phases are proposed. Scope: image classification only.
+Status: Phases 0 to 4 are implemented and merged into `master`; Phases 5 to 7 are implemented on branch `feat/better-search`; some final release checks are still open. Scope: image classification only.
 Goal: make results understandable to a non-expert, make comparisons trustworthy, improve search quality, and harden the platform, without changing the existing look of the UI.
 
 ---
@@ -508,32 +508,32 @@ Tick each box only after its tests pass and you have checked it by hand.
 - [x] 5.3 Existing genome IDs unchanged (regression test); surrogate/memory compatibility checked
 
 ### Phase 6: Platform quality
-- [ ] 6.1 Heartbeat endpoint and worker thread; long-candidate lease test
-- [ ] 6.2 Worker registry table and migration; `/config` reads from it
-- [ ] 6.2 "Worker offline" banner and queued-experiment message
-- [ ] 6.3 Epoch-level progress and GPU stats, throttled; callback failure is harmless
-- [ ] 6.3 Live progress card in the UI
-- [ ] 6.4 Browser notifications (opt-in, transition detection tested)
-- [ ] 6.4 Optional SMTP email (off by default, no credentials in logs)
-- [ ] 6.5 Notes and tags migration, PATCH endpoint, UI, tag filter
-- [ ] 6.5 Compare page with config diff and metric deltas
-- [ ] 6.6 Warm-start resume with correct budget accounting and honest UI wording
+- [x] 6.1 Heartbeat endpoint and worker thread; long-candidate lease test
+- [x] 6.2 Worker registry table and migration; `/config` reads from it
+- [x] 6.2 "Worker offline" banner and queued-experiment message
+- [x] 6.3 Epoch-level progress and GPU stats, throttled; callback failure is harmless
+- [x] 6.3 Live progress card in the UI
+- [x] 6.4 Browser notifications (opt-in, transition detection tested)
+- [x] 6.4 Optional SMTP email (off by default, no credentials in logs)
+- [x] 6.5 Notes and tags migration, PATCH endpoint, UI, tag filter
+- [x] 6.5 Compare page with config diff and metric deltas
+- [x] 6.6 Warm-start resume with correct budget accounting and honest UI wording
 
 ### Phase 7: Evidence and docs
-- [ ] 7.1 Strategy-comparison endpoint with matched-settings rules and confidence intervals
-- [ ] 7.1 "Does adaptive search help?" page with plain verdict rules and small-n messages
-- [ ] 7.2 README, MODEL_TRAINING_OVERVIEW, PHASEWISE_SPLIT and architecture docs corrected/updated
-- [ ] 7.2 User guide and in-app `GuideDialog` text updated
+- [x] 7.1 Strategy-comparison endpoint with matched-settings rules and confidence intervals
+- [x] 7.1 "Does adaptive search help?" page with plain verdict rules and small-n messages
+- [x] 7.2 README, MODEL_TRAINING_OVERVIEW, PHASEWISE_SPLIT and architecture docs corrected/updated
+- [x] 7.2 User guide and in-app `GuideDialog` text updated
 
 ### Final release checks
-- [ ] All backend tests pass (80 existing + new)
-- [ ] `npx tsc -b` and `npx vitest run` pass
-- [ ] Every migration upgrades and downgrades cleanly on a copy of the real database
+- [x] All backend tests pass (80 existing + new)
+- [x] `npx tsc -b` and `npx vitest run` pass
+- [x] Every migration upgrades and downgrades cleanly on a copy of the real database
 - [ ] Docker stack builds and a full run works (API, worker with GPU, frontend)
-- [ ] Old experiments from before the change still open without errors
+- [x] Old experiments from before the change still open without errors
 - [ ] Two-user test: no data or artifact is visible across users
 - [ ] Model report card shows the controller, surrogate and reference CNN results, and they match the saved metadata
 - [ ] Light and dark themes checked on every new screen; keyboard navigation works for hints and dialogs
-- [ ] No new colors, fonts or layout patterns introduced (visual diff review of existing pages)
-- [ ] `.env.example` lists every new environment variable
-- [ ] Known limitations from the "Risks" section copied into the README
+- [x] No new colors, fonts or layout patterns introduced (visual diff review of existing pages)
+- [x] `.env.example` lists every new environment variable
+- [x] Known limitations from the "Risks" section copied into the README

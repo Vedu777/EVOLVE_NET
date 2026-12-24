@@ -1,5 +1,5 @@
 export type Dataset = {id:string;name:string;metadata:Record<string,any>;created_at?:string}
-export type Experiment = {id:string;name:string;dataset_id:string;algorithm:string;status:string;config:Record<string,any>;progress:Record<string,any>;error?:string|null;result?:Record<string,any>|null;created_at:string;group_id?:string|null}
+export type Experiment = {id:string;name:string;dataset_id:string;algorithm:string;status:string;config:Record<string,any>;progress:Record<string,any>;error?:string|null;result?:Record<string,any>|null;created_at:string;group_id?:string|null;notes?:string;tags?:string[];resumable_evaluations?:number}
 const base=(import.meta.env.VITE_API_URL||'http://127.0.0.1:8000').replace(/\/$/,'')
 export class ApiError extends Error { constructor(message:string,public status:number){super(message)} }
 export async function api<T>(path:string, options:RequestInit={}, token?:string):Promise<T>{

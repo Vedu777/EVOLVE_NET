@@ -71,6 +71,8 @@ def run_adaptive_experiment(problem, controller, *, output, seed=42, evaluation_
         completed_before=sum(int(segment.get("evaluation_count",len(segment.get("evaluations",[])))) for segment in segments)
         def segment_progress(value):
             if progress_callback is None:return
+            if value.get("kind")=="epoch":
+                progress_callback({**value,"segment_index":index,"active_strategy":strategy});return
             progress_callback({**value,"evaluations_completed":completed_before+int(value.get("evaluations_completed",0)),
                 "evaluation_budget":evaluation_budget,"segment_index":index,"active_strategy":strategy})
         kwargs=dict(dataset_object=dataset, dataset_metadata=metadata,

@@ -15,6 +15,12 @@ services:
       EVOLVE_ARTIFACT_DIR: /app/artifacts
       EVOLVE_EXPERIMENT_DIR: /app/experiments
       EVOLVE_CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
+      EVOLVE_SMTP_HOST: ${EVOLVE_SMTP_HOST:-}
+      EVOLVE_SMTP_PORT: ${EVOLVE_SMTP_PORT:-587}
+      EVOLVE_SMTP_STARTTLS: ${EVOLVE_SMTP_STARTTLS:-1}
+      EVOLVE_SMTP_USER: ${EVOLVE_SMTP_USER:-}
+      EVOLVE_SMTP_PASSWORD: ${EVOLVE_SMTP_PASSWORD:-}
+      EVOLVE_SMTP_FROM: ${EVOLVE_SMTP_FROM:-}
     ports:
       - "8000:8000"
     volumes:

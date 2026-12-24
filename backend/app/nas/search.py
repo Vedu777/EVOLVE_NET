@@ -28,6 +28,20 @@ class SearchAlgorithm(ABC):
         self.rng = random.Random(seed)
         self.evaluations, self.failures, self.history = [], 0, []
         self.started = None
+        self._reused = {}
+
+    def seed_evaluations(self, records):
+        """Count candidates measured by an earlier run toward the budget without training them."""
+        for record in records[:max(0, self.budget - 1)]:
+            metrics = record["metrics"]
+            violation = constraint_violations(metrics, self.constraints)
+            candidate = {"architecture_id": record["architecture_id"], "genome": record["genome"],
+                         "status": "infeasible" if violation else "completed", "metrics": metrics,
+                         "constraint_violations": violation, "error": None,
+                         "objective_values": None if violation else [metrics[o.name] for o in self.objectives],
+                         "evaluation_index": self.evaluations_count + 1, "reused": True}
+            self.evaluations.append(candidate)
+            self._reused[record["architecture_id"]] = candidate
 
     @abstractmethod
     def run(self):
@@ -36,6 +50,10 @@ class SearchAlgorithm(ABC):
     def _evaluate(self, genome):
         if self.evaluations_count >= self.budget:
             return None
+        if genome.architecture_id in self._reused:
+            candidate = {**self._reused[genome.architecture_id], "evaluation_index": self.evaluations_count + 1}
+            self.evaluations.append(candidate)
+            return candidate
         candidate = {"architecture_id": genome.architecture_id, "genome": genome.to_dict(),
                      "status": "failed", "metrics": None, "objective_values": None,
                      "error": None, "evaluation_index": self.evaluations_count + 1}
@@ -84,7 +102,7 @@ class SearchAlgorithm(ABC):
     def _result(self, *, best=None, termination="evaluation_budget", extra=None):
         elapsed = time.monotonic() - self.started
         successful = [item for item in self.evaluations if item["status"] == "completed"]
-        if best is None and successful:
+        if successful and (best is None or self._reused):
             best = max(successful, key=self._fitness)
         front = pareto_front([item["metrics"] for item in successful], self.objectives)
         front_metric_ids = {id(candidate) for candidate in front}

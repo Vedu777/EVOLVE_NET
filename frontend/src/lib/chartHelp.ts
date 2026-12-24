@@ -109,6 +109,36 @@ export const chartHelp = {
     read: 'Validation accuracy decides which version is exported. Test accuracy is there to report, not to choose.',
     caution: 'Retraining does not always help, especially with few images.',
   },
+  live: {
+    label: 'Running now',
+    shows: 'What the compute worker is doing at this moment, and the scores of the candidates it has finished.',
+    read: 'The rows update every few seconds. In the line, each point is one finished candidate; higher is better.',
+    caution: 'The line is not a training curve: neighbouring points are different designs, so it can go up and down.',
+  },
+  compare: {
+    label: 'Comparing two runs',
+    shows: 'The measured results of run A and run B, and how far B is from A.',
+    read: 'For accuracy a positive difference means B is better. For time, size and parameters a negative difference means B is smaller or faster.',
+    caution: 'One run each cannot separate a real difference from luck. Check that the settings below differ only where you meant them to.',
+  },
+  evidence: {
+    label: 'Strategies compared',
+    shows: 'The test accuracy of each search strategy over several seeds, using only runs with matching settings.',
+    read: 'Mean is the average. The interval is the range the true average is likely to be in (95%). It needs at least three seeds.',
+    caution: 'Few seeds give very wide intervals. Results apply to this dataset and these settings only.',
+  },
+  intervals: {
+    label: 'Means with intervals',
+    shows: 'The same averages as the table, drawn so that overlap is easy to see.',
+    read: 'Dots higher up are more accurate on average. If two lines overlap, the data does not show a real difference between them.',
+    caution: 'With very few seeds an interval can reach below 0% or above 100%. The table shows it in full; the chart stops at the edges.',
+  },
+  pairs: {
+    label: 'Head to head',
+    shows: 'Two strategies compared on the same seeds, one seed at a time.',
+    read: 'A positive difference favours the first strategy. A winner is named only with five or more shared seeds and intervals that do not overlap.',
+    caution: '"No clear difference" does not prove the strategies are equal, only that this data cannot separate them.',
+  },
 } satisfies Record<string, ChartHelp>
 
 export type ChartId = keyof typeof chartHelp

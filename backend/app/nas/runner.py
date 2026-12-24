@@ -3,6 +3,7 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 import logging
 from pathlib import Path
+import shutil
 import time
 import torch
 from ..core import configure_logging, seed_everything
@@ -19,6 +20,7 @@ from .objectives import constraint_violations, pareto_front, resolve_objectives,
 from .storage import ExperimentStore, save_genome
 from .training import TrainingConfig, train_model, resolve_device
 from .pruning import should_prune
+from .progress import Throttle
 from .phase3_features import extract_search_space_features, FEATURE_NORMALIZATION_RULES
 from .phase3_monitoring import build_search_state, monitoring_snapshot
 from .search_doctor import SearchDoctor, DoctorConfig
@@ -62,7 +64,7 @@ def run_experiment(*, dataset_path=None, dataset_name=None, experiment_name=None
                    surrogate_exploration_fraction=.25,robustness_config=None,
                    calibration_config=None,cluster_config=None,surrogate_update_frequency=0,
                    memory_reuse_filters=None,lr_scheduler="none",random_crop_padding=0,color_jitter=0.0,
-                   early_pruning=False):
+                   early_pruning=False,epoch_callback=None,evaluation_callback=None,resumed_evaluations=None):
     scalar_algorithms=("genetic_algorithm", "genetic-algorithm", "genetic",
                        "hill_climbing", "simulated_annealing")
     if not 0<=memory_reuse_ratio<=1:raise ValueError("memory_reuse_ratio must be in [0,1]")
@@ -246,6 +248,20 @@ def run_experiment(*, dataset_path=None, dataset_name=None, experiment_name=None
         dropout_rates=dropout_rates,depthwise="depthwise_separable" in layer_types)
     surrogate_predictions={}
     earlier_curves=[]
+    throttle=Throttle()
+    resumed=[item for item in (resumed_evaluations or []) if item.get("status")=="completed" and item.get("genome")
+             and item.get("metrics") and Path(item["metrics"].get("checkpoint_path") or "").is_file()]
+    resumed=resumed[:max(0,monitor_budget-1)]
+    if resumed:
+        for item in resumed:
+            # Each reused candidate keeps its own checkpoint so this run can still export the winner.
+            checkpoint=artifact_dir/f"{item['architecture_id']}.pt"
+            shutil.copyfile(item["metrics"]["checkpoint_path"],checkpoint)
+            metrics={**item["metrics"],"checkpoint_path":str(checkpoint),"reused_from_earlier_run":True}
+            store.append(experiment_id,"evaluations",{"architecture_id":item["architecture_id"],
+                "genome":item["genome"],"status":"completed","metrics":metrics})
+            item["metrics"]=metrics
+        record=store.get(experiment_id); record["resumed_evaluation_count"]=len(resumed); store.save(record)
     for raw in imported_candidates:
         try:
             genome=raw if isinstance(raw,Genome) else Genome.from_dict(raw)
@@ -305,8 +321,13 @@ def run_experiment(*, dataset_path=None, dataset_name=None, experiment_name=None
             def prune(epoch,validation):
                 curve.append(validation["accuracy"])
                 return should_prune(epoch,validation["accuracy"],earlier_curves)
+            def epoch_done(epoch,epochs_total,validation):
+                if throttle.ready():
+                    epoch_callback({"current_candidate":genome.architecture_id,"epoch":epoch,
+                        "epochs_total":epochs_total,"epoch_val_accuracy":validation["accuracy"]})
             training=train_model(model,train_loader,val_loader,training_config,checkpoint,genome=genome,
-                prune_callback=prune if early_pruning else None)
+                prune_callback=prune if early_pruning else None,
+                epoch_callback=epoch_done if epoch_callback is not None else None)
             if early_pruning:
                 # The callback is not called after the last epoch, so read the curve from the history.
                 earlier_curves.append([row["validation"]["accuracy"] for row in training["history"]])
@@ -346,6 +367,10 @@ def run_experiment(*, dataset_path=None, dataset_name=None, experiment_name=None
             store.append(experiment_id,"evaluations",{"architecture_id":genome.architecture_id,
                 "genome":genome.to_dict(),"status":"completed","metrics":result})
             record_monitoring_snapshot(genome.architecture_id)
+            if evaluation_callback is not None:
+                try:evaluation_callback({"architecture_id":genome.architecture_id,"genome":genome.to_dict(),
+                    "status":"completed","metrics":result})
+                except Exception:logger.exception("Evaluation callback failed; keeping NAS execution active")
             if progress_callback is not None:
                 try:progress_callback({"experiment_id":experiment_id,"evaluations_completed":len(store.get(experiment_id).get("evaluations",[])),
                     "evaluation_budget":monitor_budget,"best_validation_accuracy":max((value for value in ((item.get("metrics") or {}).get("validation_accuracy") for item in store.get(experiment_id).get("evaluations",[])) if value is not None),default=None),"message":"Candidate evaluated"})
@@ -403,6 +428,7 @@ def run_experiment(*, dataset_path=None, dataset_name=None, experiment_name=None
                 constraints={"max_channels":max_channels,"max_width":max_width,"max_depth":max_depth},
                 fitness_function=ga_fitness)
             active_search=search
+            if resumed:search.seed_evaluations(resumed)
             result=search.run(generations,generation_callback=generation_callback)
             best_genome=result["best_genome"]
         else:
@@ -424,6 +450,7 @@ def run_experiment(*, dataset_path=None, dataset_name=None, experiment_name=None
             else:
                 search=strategy_types[algorithm](arch_generator,evaluate,**common,**strategy_options)
             active_search=search
+            if resumed:search.seed_evaluations(resumed)
             result=search.run()
             best_genome=(Genome.from_dict(result["best_genome"])
                          if result.get("best_genome") else None)

@@ -41,6 +41,10 @@ class ExperimentRecord(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
     group_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    tags_json: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    partial_evaluations_json: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    notify_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
     dataset: Mapped[DatasetRecord] = relationship(back_populates="experiments")
     architectures: Mapped[list["ArchitectureRecord"]] = relationship(back_populates="experiment", cascade="all, delete-orphan")
 
@@ -54,6 +58,16 @@ class ExperimentGroup(Base):
     base_config_json: Mapped[dict] = mapped_column(JSON, default=dict)
     seeds_json: Mapped[list] = mapped_column(JSON, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class WorkerRecord(Base):
+    """One compute worker, as last seen by any API process."""
+    __tablename__ = "workers"
+    id: Mapped[str] = mapped_column(String(160), primary_key=True)
+    owner_id: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    hardware_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    capabilities_json: Mapped[list] = mapped_column(JSON, default=list)
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class ArchitectureRecord(Base):

@@ -348,7 +348,12 @@ Reproducibility uses recorded configuration and seeds for Python and PyTorch, de
 - The class splitter requires enough examples per class for each non-empty split; sparse labels fail with an explanatory error.
 - Latency is measured on the active device. MAC/FLOPs are estimates from supported module hooks rather than a hardware profiler.
 - Search supports validation accuracy and configurable metric objectives. CPU peak process memory is not measured. CUDA inference latency and peak allocation/reservation have been exercised on the RTX 5050; running the CUDA pytest case requires pytest in the project `.venv`.
-- There is no database or web API; local JSON is used for experiment storage.
+- The command-line runner stores experiments as local JSON files. The web platform (FastAPI and a database) is described under "Phase 5 platform".
+- A new run's result is only as reliable as its data: with few test images or one seed, treat scores as rough.
+- Time estimates are guesses from earlier runs; the app says how many runs they are based on.
+- Everyone who uses the shared API token shares the same data. Separate users need Supabase sign-in.
+- The downloadable model bundle carries its own copy of the model-building code; regenerate the bundle after changing layer types.
+- The saved strategy controller has weak held-out evidence; its report card shows this.
 - Failed candidates are persisted and receive negative-infinite fitness; if all candidates fail, the experiment stops with a clear error.
 - MAC profiling reports Conv2d and Linear operations; it intentionally excludes pooling, activation, normalization, and other tensor operations.
 - CUDA peak memory metrics are unavailable on CPU. The CUDA path was verified on an NVIDIA GeForce RTX 5050 Laptop GPU.
@@ -401,3 +406,25 @@ All are optional and sit under **Advanced settings** in the experiment builder. 
 | `depthwise_separable` | off | Lets the search use lighter depthwise separable layers |
 
 Pruned candidates keep their best score so far, are flagged in the results, still count against the evaluation budget, and are not added to the architecture memory. A surrogate model is not used when depthwise separable layers are enabled. Measured effect of pruning: [docs/pruning_study.md](docs/pruning_study.md).
+
+## Following and organising runs
+
+- **Worker status.** A banner appears when no compute worker has been seen for 20 seconds. A worker sends a "still alive" signal every 5 seconds while it trains (`EVOLVE_WORKER_HEARTBEAT_SECONDS`), so long candidates are not mistaken for a crash.
+- **Live progress.** A running experiment shows the current candidate, epoch, validation accuracy and GPU memory. GPU busy percentage appears only if NVIDIA's `nvidia-ml-py` package is installed on the worker.
+- **Notifications.** Turn them on from the account menu. They work only while a browser tab is open. Email is optional and off unless `EVOLVE_SMTP_HOST` and `EVOLVE_SMTP_FROM` are set on the API (Supabase users only).
+- **Notes, tags and compare.** Add notes and up to 10 tags to a run, filter the list by tag, and open **Compare runs** to see two runs side by side.
+- **Retry and keep finished candidates.** A failed or cancelled run can continue from the candidates it already finished. They count toward the budget and are not retrained. This continues the search but does not restore its exact internal state, needs the same worker computer (which holds the trained files), and is not available for adaptive search.
+
+## Does adaptive search help?
+
+**Research analytics > Does adaptive search help?** compares strategies using only completed runs that share the dataset, budget, epochs, data split seed, image size, batch size and batch cap. It shows the number of seeds, mean, standard deviation and 95% t-interval, plus seed-by-seed differences. Intervals need at least three seeds. A winner is named only with at least five shared seeds and intervals that do not overlap; otherwise it says there is no clear difference. Use **Run on N seeds** with the same settings for each strategy to get comparable runs.
+
+## Upgrading an existing database
+
+Back up the database file, then run:
+
+```powershell
+python -m alembic upgrade head
+```
+
+The Docker setup runs this on start. A short walkthrough with screenshots is in `docs/user_guide.md`.

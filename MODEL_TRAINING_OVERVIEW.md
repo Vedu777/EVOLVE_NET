@@ -190,7 +190,7 @@ For a research-grade comparison, use the same dataset split, search space, evalu
 Relevant project locations (relative to the repository root):
 
 - NAS search algorithms and candidate generation: `backend/app/nas/`
-- Experiment orchestration and evaluation: `backend/app/services/` and `backend/app/worker/`
+- Experiment orchestration and evaluation: `backend/app/api/app.py` (API) and `backend/app/worker.py` (compute worker)
 - API schemas and experiment data: `backend/app/`
 - Selected run artifacts: `artifacts/api-runs/035871d0-a066-44c5-b419-f815218f6354/` (when retained in the local data directory)
 

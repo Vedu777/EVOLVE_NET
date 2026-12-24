@@ -811,7 +811,7 @@ The final deliverable consists of both the EVOLVE-NET research platform and the 
 - [x] Implement centralized API error handling.
 - [x] Add loading, empty, error, and success states.
 - [x] Implement experiment creation and configuration.
-- [x] Implement local dataset registration and inspection (browser upload is not implemented).
+- [x] Implement local dataset registration and inspection (browser ZIP upload was added later).
 - [x] Implement search-space configuration.
 - [x] Implement objective and hardware configuration.
 - [x] Implement search budget configuration.
@@ -914,7 +914,7 @@ The final deliverable consists of both the EVOLVE-NET research platform and the 
 - [x] Document reproducibility procedures.
 - [x] Prepare architecture and workflow diagrams in `docs/architecture.md`.
 - [x] Prepare a local end-to-end demonstration and saved results.
-- [x] Demonstrate dataset registration/audit and task configuration (folder path registration; browser file upload is not built).
+- [x] Demonstrate dataset registration/audit and task configuration (folder path registration; browser ZIP upload was added later).
 - [x] Demonstrate the unified React interface using FastAPI authentication.
 - [x] Demonstrate architecture generation and training.
 - [x] Demonstrate multiple search strategies.

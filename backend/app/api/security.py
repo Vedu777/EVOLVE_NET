@@ -24,7 +24,7 @@ async def current_user(request: Request, credentials: HTTPAuthorizationCredentia
             if response.status_code==200:
                 user=response.json()
                 if user.get("id"):
-                    return {"sub":str(user["id"]),"auth_method":"supabase"}
+                    return {"sub":str(user["id"]),"auth_method":"supabase","email":user.get("email")}
         except httpx.HTTPError:
             raise HTTPException(status_code=503,detail="Authentication provider is unavailable")
     if not token and os.getenv("EVOLVE_ENV","development")=="development" and request.client and request.client.host in {"127.0.0.1","::1","testclient"}:

@@ -88,6 +88,22 @@ class ExperimentGroupCreate(BaseModel):
         return self
 
 
+class ExperimentAnnotation(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    notes: str|None=Field(default=None,max_length=4000)
+    tags: list[str]|None=Field(default=None,max_length=10)
+
+    @model_validator(mode="after")
+    def clean_tags(self):
+        if self.tags is not None:
+            cleaned=[]
+            for tag in (" ".join(item.split()) for item in self.tags):
+                if len(tag)>30: raise ValueError("Each tag can have at most 30 characters")
+                if tag and tag.lower() not in (other.lower() for other in cleaned): cleaned.append(tag)
+            self.tags=cleaned
+        return self
+
+
 class WorkerClaim(BaseModel):
     worker_id: str=Field(min_length=1,max_length=160)
     capabilities: list[str]=Field(default_factory=list)
@@ -96,6 +112,14 @@ class WorkerClaim(BaseModel):
 
 class ProgressUpdate(BaseModel):
     progress: dict
+
+
+class WorkerHeartbeat(BaseModel):
+    worker_id: str=Field(min_length=1,max_length=160)
+
+
+class EvaluationUpdate(BaseModel):
+    evaluation: dict
 
 
 class CompletionPayload(BaseModel):

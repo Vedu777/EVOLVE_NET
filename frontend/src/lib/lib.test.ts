@@ -14,6 +14,9 @@ import wrongSource from '../components/WrongPredictions.tsx?raw'
 import reportSource from '../components/ModelReport.tsx?raw'
 import groupSource from '../components/GroupView.tsx?raw'
 import extrasSource from '../components/RunExtras.tsx?raw'
+import liveSource from '../components/LiveProgress.tsx?raw'
+import compareSource from '../components/Compare.tsx?raw'
+import evidenceSource from '../components/Evidence.tsx?raw'
 
 const experiment = (test: Record<string, any> | null, config: Record<string, any> = {}, extra: Record<string, any> = {}) => ({
   config: { evaluation_budget: 20, epochs: 3, max_batches: null, phase4_calibration: true, ...config },
@@ -172,7 +175,7 @@ describe('describeGenome', () => {
 
 describe('chart help', () => {
   it('gives every result graph its own explanation', () => {
-    const used = [...(appSource + matrixSource + wrongSource + reportSource + groupSource + extrasSource).matchAll(/<ChartHint id="(\w+)"/g)].map(match => match[1])
+    const used = [...(appSource + matrixSource + wrongSource + reportSource + groupSource + extrasSource + liveSource + compareSource + evidenceSource).matchAll(/<ChartHint id="(\w+)"/g)].map(match => match[1])
     expect([...new Set(used)].sort()).toEqual(Object.keys(chartHelp).sort())
     const charts = (appSource.match(/<ResponsiveContainer|<ResponsiveScatter /g) || []).length - 1 // ResponsiveScatter has its own container
     const appCharts = [...appSource.matchAll(/<ChartHint id="(\w+)"/g)].filter(match => match[1] !== 'architecture')

@@ -4,6 +4,7 @@ import random
 import time
 from .generator import RandomGenerator, mutate, crossover, generator_operator_options
 from .fitness import validation_accuracy_fitness
+from .genome import Genome
 from .search import SearchAlgorithm
 from .selection import ScalarSelection
 
@@ -46,10 +47,30 @@ class GeneticAlgorithm(SearchAlgorithm):
         self.mutation_rate=min(float(maximum),max(float(minimum),before+float(delta)))
         return {"before":before,"after":float(self.mutation_rate)}
 
+    def seed_evaluations(self, records):
+        """Count candidates measured by an earlier run toward the budget without training them."""
+        limit=None if self.evaluation_budget is None else max(0,self.evaluation_budget-1)
+        self._seeded=list(records)[:limit]
+
     def run(self, generations=3, population=None, generation_callback=None):
         if generations < 1: raise ValueError("generations must be positive")
         start=time.monotonic(); population=population or self.generator.population(self.population_size)
         scores={}; genomes={}; lineage={}; history=[]; evaluation_count=0; stop_reason="max_generations"
+
+        seeded=[]
+        for record in getattr(self,"_seeded",[]):
+            genome=Genome.from_dict(record["genome"])
+            try: value=float(self.fitness_function(record["metrics"]))
+            except Exception as exc:
+                scores[genome.architecture_id]=(float("-inf"), {"status":"failed","error":f"{type(exc).__name__}: {exc}"})
+            else:
+                scores[genome.architecture_id]=(value, record["metrics"]); seeded.append((value,genome))
+            genomes[genome.architecture_id]=genome; evaluation_count+=1
+        if seeded:
+            # The best earlier designs join the first generation so the search builds on them.
+            keep=[genome for _,genome in sorted(seeded,key=lambda item:item[0],reverse=True)[:max(1,self.population_size//2)]]
+            kept={genome.architecture_id for genome in keep}
+            population=(keep+[item for item in population if item.architecture_id not in kept])[:self.population_size]
 
         def time_expired():
             return self.time_budget_seconds is not None and time.monotonic()-start >= self.time_budget_seconds

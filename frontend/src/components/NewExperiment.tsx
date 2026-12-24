@@ -72,7 +72,7 @@ export function NewExperiment({ datasets, token, created }: { datasets: Dataset[
     } catch (ex) { setErr(ex instanceof Error ? ex.message : 'Unable to queue experiment') } finally { setBusy(false) }
   }
 
-  const workerOnline = !!worker?.last_seen && Date.now() - Date.parse(worker.last_seen) < 20000
+  const workerOnline = !!worker?.online
   const dataset = datasets.find(d => d.id === form.dataset_id)
   const activePreset = matchPreset(form)
   const estimate = estimateDuration(form, dataset?.metadata, timing, !!worker?.hardware?.cuda_available)
