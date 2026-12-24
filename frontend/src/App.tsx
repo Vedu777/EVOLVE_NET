@@ -1,3 +1,4 @@
+import { Network, NumberReadout } from './components/Motion'
 import { Plot } from './components/Plot'
 ﻿import { Commands, Transition } from './components/Commands'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
@@ -67,7 +68,7 @@ export default function App(){
     <Route path="/evidence" element={<Evidence datasets={datasets} items={experiments} token={authToken}/>}/>
     <Route path="/inference" element={<Inference items={experiments} token={authToken}/>}/>
     <Route path="*" element={<Overview datasets={datasets} worker={worker} token={authToken} summary={summary} experiments={experiments} loading={loading} error={error} reload={reload} select={()=>{}}/>}/>
-   </Routes></Transition>}{toast&&<div role="status" className="toast">{toast}</div>}</div>
+   </Routes></Transition>}{toast&&<div role="status" className={toast.includes("completed")?"toast celebrate":"toast"}>{toast}</div>}</div>
    <footer className="footer"><span>EVOLVE-NET <em>•</em> NAS research environment</span><span><Wifi size={13}/> {error?'API issue':authenticated?'API connected':'Local workspace'}</span></footer>
   </main>
   {guideOpen&&<GuideDialog onClose={()=>setGuideOpen(false)} sample={authenticated&&<SampleButton token={authToken} created={reload} onDone={()=>setGuideOpen(false)}/>}/>}
@@ -106,10 +107,10 @@ function Overview({experiments,loading,error,reload,select,datasets,worker,token
  {recent.map(e=><button key={e.id} className="runRow" onClick={()=>select(e)}><span><b>{datasets.find(d=>d.id===e.dataset_id)?.name||e.name}</b><small>{e.algorithm.replaceAll('_',' ')} · {e.id.slice(0,8)}</small></span><Status status={e.status}/><span>{formatPercent(scores[e.id])}<small>Test accuracy</small></span><ChevronRight size={16}/></button>)}
  {!recent.length&&<Empty message="Your searches will appear here once you queue an experiment."/>}</section>
  <div className="sideStack"><section className="panel"><h2>Compute worker</h2><strong>{worker?(worker.online?'● Online':'Offline'):'Checking connection'}</strong><p>{gpu?.gpu_name||gpu?.cpu_name}</p><p>{gpu?.cuda_available?'CUDA '+gpu.cuda_version:' '}{gpu?.gpu_memory_bytes?' · '+(gpu.gpu_memory_bytes/2**30).toFixed(1)+' GiB GPU memory':''}</p>{activeRuns.length} active</section>
- <section className="panel"><h2>Best model<ChartHint id="recent"/></h2><select aria-label="Best model dataset" value={dataset||''} onChange={e=>setChosen(e.target.value)}>{datasets.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select>{best?<><strong className="score">{formatPercent(scores[best.id])}</strong><p>Test accuracy · {best.id.slice(0,8)}</p><Link to={'/experiments/'+best.id}>Inspect architecture →</Link></>:<p>No test score available yet.</p>}</section></div></div></>
+ <section className="panel"><h2>Best model<ChartHint id="recent"/></h2><select aria-label="Best model dataset" value={dataset||''} onChange={e=>setChosen(e.target.value)}>{datasets.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select>{best?<><strong className="score"><NumberReadout text={formatPercent(scores[best.id])}/></strong><p>Test accuracy · {best.id.slice(0,8)}</p><Link to={'/experiments/'+best.id}>Inspect architecture →</Link></>:<p>No test score available yet.</p>}</section></div></div></>
 }
 type WorkerInfo={online:boolean;lastSeen:string|null;hardware?:Record<string,any>}
-function Network(){return <div className="network" aria-hidden="true"/>}
+
 
 
 function ExperimentTable({items,loading,select}:{items:Experiment[];loading:boolean;select:(e:Experiment)=>void}){return <><div className="gridLabel">Results <ChartHint id="runs"/></div><div className="table-wrap"><table><thead><tr><th>EXPERIMENT</th><th>STRATEGY</th><th>STATUS</th><th>PROGRESS</th><th>CREATED</th><th/></tr></thead><tbody>{items.map(item=><tr key={item.id} tabIndex={0} onKeyDown={event=>{if(event.key==="Enter")select(item)}} onClick={()=>select(item)}><td className="badge-cell"><b>{item.name}</b><small className="mono">{item.id.slice(0,8)}</small>{item.status==='completed'&&<BadgeChips experiment={item} limit={2}/>}</td><td><span className="strategy"><Sparkles size={14}/>{item.algorithm.replaceAll('_',' ')}</span></td><td><Status status={item.status}/></td><td><div className="progress-cell"><div className="progress-track"><span style={{width:`${Math.min(100,100*(Number(item.progress?.evaluations_completed||0)/Math.max(1,Number(item.progress?.evaluation_budget||item.config?.evaluation_budget||1))))}%`}}/></div><small>{item.progress?.evaluations_completed||0}/{item.progress?.evaluation_budget||item.config?.evaluation_budget||'—'}</small></div></td><td>{new Date(item.created_at).toLocaleDateString()}</td><td><ChevronRight size={15}/></td></tr>)}{!items.length&&<tr><td colSpan={6} className="empty-cell">{loading?'Loading experiments…':'No experiments yet. Start a search to create your first record.'}</td></tr>}</tbody></table></div></>}
