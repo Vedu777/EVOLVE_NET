@@ -80,3 +80,33 @@ body:has(.shell[data-theme=light]),.shell[data-theme=light]{--bg:#edf5f6;--surfa
 @media(max-width:700px){.runRow{grid-template-columns:1fr auto;gap:6px}.runRow>svg{display:none}.network{inset:0;opacity:.32}.shell[data-theme] .auth-layout{display:block}.signalHero .section-actions{flex-wrap:wrap}.auth-metrics{display:none}}
 
 
+
+.shell[data-theme] .pulseTitle{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;margin:0 0 26px;padding:0 0 22px;border-bottom:1px solid var(--border)}
+.pulseTitle .eyebrow,.gridLabel{display:flex;gap:9px;align-items:center}
+.pulseTitle h1{margin:10px 0}.pulseTitle p{max-width:70ch;margin:0}
+.titleActions,.tabs,.panel-heading,.section-actions,.section-head{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.gridLabel{font:600 13px var(--display);margin:16px 0 9px}
+.route :is(.metrics-grid,.two-col,.three-col,.workspace-overview,.report-columns,.audit-grid){gap:16px;margin:20px 0}
+.shell[data-theme] .metric-card{padding:20px;overflow-wrap:anywhere}
+.shell[data-theme] .metric-value{font:600 clamp(24px,2.2vw,36px) var(--display);color:var(--soft)}
+.shell[data-theme] :is(.metric-detail,.summary-row,.metric-kind,.step-head p,.field-tags span,.guide-footer span,.guide-content li,.account-menu small){font-size:13px;color:var(--muted)}
+.shell[data-theme] .metric-icon{color:var(--accent);background:var(--wash)}
+.shell[data-theme] .metric-icon.violet{color:var(--amber);background:color-mix(in srgb,var(--amber) 10%,transparent)}
+.shell[data-theme] .dropzone{margin:15px 0;padding:28px;border:1px dashed var(--accent);background:var(--wash);border-radius:16px;text-align:center;cursor:pointer}
+.shell[data-theme] .infer-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));align-items:end;max-width:none;gap:20px}
+.infer-form .prediction-list,.samplePreview{grid-column:1/-1}.samplePreview{max-width:100%;max-height:300px;border-radius:14px}
+.shell[data-theme] .empty-state{background:var(--wash);border:1px dashed var(--border);border-radius:16px;padding:36px 18px;color:var(--muted);font-size:14px}
+.shell[data-theme] .tabs{padding:6px;gap:5px;flex-wrap:wrap;background:var(--surface);width:fit-content;max-width:100%;border-radius:14px}
+.shell[data-theme] .tabs button{font-weight:650;padding:9px 14px;font-size:13px;border-radius:10px}
+.shell[data-theme] .hint-button{width:18px;height:18px;font-size:12px;color:var(--muted);border-color:var(--muted)}
+.shell[data-theme] .hint-popover{background:var(--surface);color:var(--soft);font:500 13px/1.55 'Manrope Variable';box-shadow:var(--shadow)}
+.shell[data-theme] .algorithm-card{background:var(--surface2);color:var(--soft);border:1px solid var(--border);padding:14px}
+.shell[data-theme] .algorithm-card:is(.selected,[aria-pressed=true],:has(input:checked)){background:var(--wash);border-color:var(--accent)}
+.shell[data-theme] .builder-main label,.shell[data-theme] .form-row label{color:var(--soft);font-size:14px}
+.shell[data-theme] .dataset-row{flex-wrap:wrap;gap:14px}
+.route>section,.route>.metrics-grid>.metric-card,.route>.two-col>.panel{animation:arrive .45s var(--ease) backwards}
+.route>section:nth-child(2),.metric-card:nth-child(2){animation-delay:60ms}.route>section:nth-child(3),.metric-card:nth-child(3){animation-delay:120ms}
+@media(max-width:1000px){.shell[data-theme] :is(.workspace-overview,.two-col,.builder-grid,.three-col){grid-template-columns:minmax(0,1fr)}.shell .builder-side{position:static}}
+@media(max-width:700px){.shell[data-theme] :is(.metrics-grid,.form-row,.audit-grid,.report-columns,.dataset-row){grid-template-columns:minmax(0,1fr)}.shell[data-theme] :is(.page-title,.panel-heading,.dataset-row,.section-head,.section-actions){flex-wrap:wrap;overflow-wrap:anywhere}.shell[data-theme] .hint-popover{position:fixed;inset:auto 16px 20px;width:auto;z-index:300}.shell[data-theme] .route>*{max-width:100%}.shell[data-theme] .titleActions{width:100%}}
+
+

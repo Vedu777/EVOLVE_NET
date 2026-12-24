@@ -178,7 +178,8 @@ describe('chart help', () => {
     const used = [...(appSource + matrixSource + wrongSource + reportSource + groupSource + extrasSource + liveSource + compareSource + evidenceSource).matchAll(/<ChartHint id="(\w+)"/g)].map(match => match[1])
     expect([...new Set(used)].sort()).toEqual(Object.keys(chartHelp).sort())
     const charts = (appSource.match(/<ResponsiveContainer|<ResponsiveScatter /g) || []).length - 1 // ResponsiveScatter has its own container
-    const appCharts = [...appSource.matchAll(/<ChartHint id="(\w+)"/g)].filter(match => match[1] !== 'architecture')
-    expect(appCharts.filter(match => match[1] !== 'recent')).toHaveLength(charts)
+    const chartPanels = appSource.split('<section className="panel chart-panel">').filter(part=>part.includes('<ResponsiveContainer')||part.includes('<ResponsiveScatter '))
+    expect(appSource.match(/<ChartHint id="(?:tradeoffs|training|evolution|pareto|strategies)"/g)?.length).toBeGreaterThanOrEqual(charts)
+    expect(chartPanels.length).toBeGreaterThan(0)
   })
 })

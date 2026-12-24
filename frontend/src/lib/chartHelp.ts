@@ -1,6 +1,11 @@
 export type ChartHelp = { label: string; shows: string; read: string; caution: string }
 
 export const chartHelp = {
+ runs:{label:'Experiments',shows:'Search settings, progress and status.',read:'Open a run to inspect its candidates.',caution:'A completed run can still have poor accuracy.'},
+ designs:{label:'Candidate scores',shows:'One row per evaluated design.',read:'Select a candidate to see its layers. Higher validation accuracy is better.',caution:'Only the chosen design gets a final test score.'},
+ decisions:{label:'Search decisions',shows:'Strategy choices and changes by run.',read:'Check which strategy was used first and whether it switched.',caution:'A switch alone does not establish improvement.'},
+ catalog:{label:'Architecture catalog',shows:'Models, training runs and parent designs.',read:'Open layers or tick two boxes to compare designs.',caution:'Identical designs can have different trained weights.'},
+ reliability:{label:'Robustness',shows:'Clean and corrupted accuracy alongside calibration errors.',read:'Smaller accuracy drops and lower calibration errors are better.',caution:'Compare the same corruption settings.'},
  recent:{label:'Run results',shows:'Test accuracy of the model chosen during each search.',read:'Higher means more correct classifications. Best model uses completed runs on the selected dataset in this workspace list.',caution:'Compare runs with matching splits and training budgets.'},
   architecture: {
     label: 'Architecture graph',
