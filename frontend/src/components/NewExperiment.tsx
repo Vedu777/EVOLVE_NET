@@ -13,6 +13,7 @@ const algorithms = [['random_search', 'Random Search'], ['genetic_algorithm', 'G
 const initialForm = { name: 'Image classification search', dataset_id: '', algorithm: 'random_search', objectives: ['accuracy'], seed: 42, input_height: 64, input_width: 64, population_size: 2, generations: 2, evaluation_budget: 4, epochs: 1, batch_size: 16, max_batches: null, device: 'auto', validation_fraction: .15, test_fraction: .15, stratified_split: true, constraints: {}, max_depth: 8, max_channels: 32, max_width: 64, phase4_robustness: false, phase4_calibration: false, use_meta_controller: false, adaptive_search: false, n_seeds: 1, compare_baseline: false, final_retrain_epochs: 0, learning_rate: .001, optimizer: 'adam', weight_decay: 0, lr_scheduler: 'none', patience: 3, horizontal_flip: false, random_crop_padding: 0, color_jitter: 0, early_pruning: false, kernel_options: [3], depthwise_separable: false }
 
 export function NewExperiment({ datasets, token, created }: { datasets: Dataset[]; token: string | undefined; created: () => void }) {
+  const [step,go]=useState(0)
   const [form, setForm] = useState<any>(initialForm)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
@@ -50,7 +51,7 @@ export function NewExperiment({ datasets, token, created }: { datasets: Dataset[
   }
 
   async function submit(e: React.FormEvent) {
-    e.preventDefault()
+    e.preventDefault(); if(step<2){if(form.dataset_id)go(step+1);return}
     setBusy(true); setErr(''); setMessage('')
     try {
       const constraints: Record<string, number> = {}
@@ -79,7 +80,7 @@ export function NewExperiment({ datasets, token, created }: { datasets: Dataset[
   const warnings = formWarnings(form, dataset?.metadata)
 
   return <><PageTitle eyebrow="EXPERIMENT BUILDER" title="Configure a search" description="Set up image classification, data splits, search goals, and a compute budget." />
-    <form className="builder-grid" onSubmit={submit}><section className="panel builder-main">
+    <div className="wizard">{['Dataset & preset','Search goals','Compute & review'].map((label,i)=><button key={label} disabled={i>0&&!form.dataset_id} aria-current={step===i?'step':undefined} onClick={()=>go(i)}>{i+1} · {label}</button>)}</div><form className="builder-grid" onInvalidCapture={event=>{const n=(event.target as HTMLElement).closest<HTMLElement>('[data-step]');if(n)go(Number(n.dataset.step))}} onSubmit={submit}><section className="panel builder-main"><div data-step="0" hidden={step!==0}>
       <div className="eyebrow">START FROM A PRESET · {activePreset === 'custom' ? 'CUSTOM' : presets[activePreset].label.toUpperCase()}</div>
       <div className="preset-grid">{(Object.keys(presets) as PresetId[]).map(id => <button type="button" key={id} aria-pressed={activePreset === id} onClick={() => choosePreset(id)} className={`algorithm-card ${activePreset === id ? 'chosen' : ''}`}><div className="algo-radio" /><b>{presets[id].label}</b><small>{presets[id].note}</small></button>)}</div>
       {presetNote && <div className="alert info" role="status">{presetNote}</div>}
@@ -96,12 +97,12 @@ export function NewExperiment({ datasets, token, created }: { datasets: Dataset[
       <div className="check-row"><label><input type="checkbox" checked={form.stratified_split} onChange={e => update('stratified_split', e.target.checked)} /> Preserve class proportions (stratified split)</label><Hint id="stratified" /></div>
       <small>Validation is used to select architectures. Test images remain held out until the search finishes.</small>
 
-      <div className="split-line" /><div className="step-head"><span>02</span><div><h2>Search goals</h2><p>Choose what the search should improve. Multiple goals require NSGA-II.</p></div></div>
+      </div><div data-step="1" hidden={step!==1}><div className="step-head"><span>02</span><div><h2>Search goals</h2><p>Choose what the search should improve. Multiple goals require NSGA-II.</p></div></div>
       <div className="field-title"><small>Search strategy</small><Hint id="algorithm" /></div>
       <div className="algorithm-grid">{algorithms.map(([id, label]) => <button type="button" key={id} onClick={() => { update('algorithm', id); if (id !== 'nsga2' && form.objectives.length > 1) update('objectives', [form.objectives[0]]) }} className={`algorithm-card ${form.algorithm === id ? 'chosen' : ''}`}><div className="algo-radio" /><b>{label}</b><small>{id === 'nsga2' ? 'Multi-objective' : 'Single objective'}</small></button>)}</div>
       <label htmlFor="f-objectives"><span className="field-title">Optimization objectives<Hint id="objectives" /></span><select id="f-objectives" aria-label="Optimization objectives" multiple={form.algorithm === 'nsga2'} value={form.algorithm === 'nsga2' ? form.objectives : form.objectives[0]} onChange={e => update('objectives', Array.from(e.target.selectedOptions).map(o => o.value))}><option value="accuracy">Validation accuracy · maximize</option><option value="loss">Validation loss · minimize</option><option value="latency">Inference latency · minimize</option><option value="model_size">Model size · minimize</option><option value="memory">CUDA memory · minimize (CUDA only)</option><option value="flops">FLOPs · minimize</option><option value="robustness">Corruption robustness · maximize</option></select></label>
 
-      <div className="split-line" /><div className="step-head"><span>03</span><div><h2>Compute and limits</h2><p>These are hard upper limits: candidates that exceed them are rejected.</p></div></div>
+      </div><div data-step="2" hidden={step!==2}><div className="step-head"><span>03</span><div><h2>Compute and limits</h2><p>These are hard upper limits: candidates that exceed them are rejected.</p></div></div>
       {worker?.hardware && <div className="alert info">{workerOnline ? 'Connected worker' : 'Last worker report'}: {worker.hardware.gpu_name || worker.hardware.cpu_name || 'unknown'} · CUDA {worker.hardware.cuda_available ? 'available' : 'unavailable'}{worker.hardware.gpu_memory_bytes ? ` · ${(worker.hardware.gpu_memory_bytes / 1024 / 1024 / 1024).toFixed(1)} GB GPU memory` : ''}. Measurements apply to this worker only.</div>}
       <div className="form-row">
         <label htmlFor="f-device"><span className="field-title">Worker execution device<Hint id="device" /></span><select id="f-device" aria-label="Worker execution device" value={form.device} onChange={e => update('device', e.target.value)}><option value="auto">Automatic</option><option value="cpu">CPU</option><option value="cuda">NVIDIA CUDA</option></select></label>
@@ -156,8 +157,8 @@ export function NewExperiment({ datasets, token, created }: { datasets: Dataset[
           <label><input type="checkbox" checked={form.phase4_calibration} onChange={e => update('phase4_calibration', e.target.checked)} /> Calibration analysis</label><Hint id="calibration" />
           <label><input type="checkbox" checked={form.adaptive_search} onChange={e => { update('adaptive_search', e.target.checked); if (e.target.checked) { update('n_seeds', 1); update('compare_baseline', false); update('final_retrain_epochs', 0); update('use_meta_controller', true); if (form.evaluation_budget < 15) update('evaluation_budget', 15) } }} /> Adaptive Meta-Search (requires configured controller and 15+ evaluations)</label><Hint id="adaptive" />
         </div></details>
-      {err && <div className="alert error">{err}</div>}{message && <div className="alert success">{message}</div>}
-      <button className="button primary" disabled={busy || !form.dataset_id}>{busy ? 'Submitting…' : 'Review and queue experiment'}<ChevronRight size={16} /></button>
+      </div>{err && <div className="alert error">{err}</div>}{message && <div className="alert success">{message}</div>}
+      <div className="section-actions">{step>0&&<button type="button" className="button" onClick={()=>go(step-1)}>Back</button>}{step<2?<button type="button" key="next" className="button primary" disabled={!form.dataset_id} onClick={()=>go(step+1)}>Continue →</button>:<button key="queue" className="button primary" disabled={busy || !form.dataset_id}>{busy ? 'Submitting…' : 'Review and queue experiment'}<ChevronRight size={16} /></button>}</div>
     </section>
       <aside className="panel builder-side"><div className="eyebrow">CONFIGURATION REVIEW</div><h3>{form.name || 'Untitled search'}</h3>
         <SummaryRow label="Dataset" value={dataset?.name || 'Choose a dataset'} /><SummaryRow label="Task" value="Image classification" /><SummaryRow label="Search" value={form.adaptive_search ? 'Adaptive Meta-Search' : form.algorithm.replaceAll('_', ' ')} /><SummaryRow label="Budget" value={`${form.evaluation_budget} candidates · ${form.epochs} epoch(s) each`} /><SummaryRow label="Execution" value={form.device} /><SummaryRow label="Objectives" value={form.objectives.join(', ')} />{form.n_seeds > 1 && <SummaryRow label="Repeats" value={`${form.n_seeds} seeds`} />}<SummaryRow label="Split" value={`${Math.round((1 - form.validation_fraction - form.test_fraction) * 100)}/${Math.round(form.validation_fraction * 100)}/${Math.round(form.test_fraction * 100)}%`} />

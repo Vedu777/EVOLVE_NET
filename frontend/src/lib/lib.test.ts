@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+﻿import { describe, expect, it } from 'vitest'
 import { describeResult, confusionFacts } from './summary'
 import { qualityBadges, rankedBadges } from './quality'
 import { fieldHelp } from './fieldHelp'
@@ -179,6 +179,6 @@ describe('chart help', () => {
     expect([...new Set(used)].sort()).toEqual(Object.keys(chartHelp).sort())
     const charts = (appSource.match(/<ResponsiveContainer|<ResponsiveScatter /g) || []).length - 1 // ResponsiveScatter has its own container
     const appCharts = [...appSource.matchAll(/<ChartHint id="(\w+)"/g)].filter(match => match[1] !== 'architecture')
-    expect(appCharts).toHaveLength(charts)
+    expect(appCharts.filter(match => match[1] !== 'recent')).toHaveLength(charts)
   })
 })

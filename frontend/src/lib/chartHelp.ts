@@ -1,6 +1,7 @@
 export type ChartHelp = { label: string; shows: string; read: string; caution: string }
 
 export const chartHelp = {
+ recent:{label:'Run results',shows:'Test accuracy of the model chosen during each search.',read:'Higher means more correct classifications. Best model uses completed runs on the selected dataset in this workspace list.',caution:'Compare runs with matching splits and training budgets.'},
   architecture: {
     label: 'Architecture graph',
     shows: 'The layers of the selected model, in the order an image passes through them.',
