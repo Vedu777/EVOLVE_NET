@@ -70,6 +70,17 @@ class WorkerRecord(Base):
     last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class WorkerToken(Base):
+    """A user's key for running their own compute worker. Only a hash of it is kept."""
+    __tablename__ = "worker_tokens"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    owner_id: Mapped[str] = mapped_column(String(160), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class ArchitectureRecord(Base):
     __tablename__ = "architectures"
     id: Mapped[str] = mapped_column(String(80), primary_key=True)

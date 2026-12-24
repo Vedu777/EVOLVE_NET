@@ -13,13 +13,16 @@ from fastapi.responses import FileResponse
 from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session
 from ..database import get_session
-from ..db_models import ArchitectureRecord, DatasetRecord, ExperimentGroup, ExperimentRecord, WorkerRecord, utcnow
+from ..db_models import ArchitectureRecord, DatasetRecord, ExperimentGroup, ExperimentRecord, WorkerRecord, WorkerToken, utcnow
 from ..nas.dataset_audit import inspect_image_folder
 from ..nas.objectives import resolve_objectives
-from .schemas import CompletionPayload, DatasetRegister, DatasetRename, ExperimentCreate, ExperimentGroupCreate, ExperimentAnnotation, EvaluationUpdate, FailurePayload, ProgressUpdate, WorkerClaim, WorkerHeartbeat
+from .schemas import CompletionPayload, DatasetRegister, DatasetRename, ExperimentCreate, ExperimentGroupCreate, ExperimentAnnotation, EvaluationUpdate, FailurePayload, ProgressUpdate, WorkerClaim, WorkerHeartbeat, WorkerTokenCreate
 from ..nas.dataset_upload import compact_dataset_metadata, store_uploaded_zip
 from ..nas.bundle import runtime_files
-from .security import current_user, worker_identity
+from .security import current_user
+from .workers import (LOCAL_IDENTITIES, MAX_TOKENS, dataset_key, hash_token, identify_worker, job_filter, new_token,
+    record_id, serves, shared_serves_everyone, zip_dataset)
+from starlette.background import BackgroundTask
 from .notify import send_run_email
 from .evidence import compare_strategies
 from .groups import aggregate, rollup, run_measurements
@@ -74,15 +77,19 @@ def resumable(row):
 def seconds_since(moment):
     if moment.tzinfo is None:moment=moment.replace(tzinfo=timezone.utc)
     return (utcnow()-moment).total_seconds()
-def record_worker(session,worker_id,hardware=None,capabilities=None):
-    worker=session.get(WorkerRecord,worker_id)
+def record_worker(session,identity,worker_id,hardware=None,capabilities=None):
+    key=record_id(identity,worker_id);worker=session.get(WorkerRecord,key)
     if worker is None:
-        worker=WorkerRecord(id=worker_id,hardware_json={},capabilities_json=[]);session.add(worker)
+        worker=WorkerRecord(id=key,hardware_json={},capabilities_json=[]);session.add(worker)
+    worker.owner_id=identity["owner"]
     if hardware is not None:worker.hardware_json=hardware
     if capabilities is not None:worker.capabilities_json=capabilities
     worker.last_seen=utcnow()
-def worker_summary(session):
-    workers=session.scalars(select(WorkerRecord).order_by(WorkerRecord.last_seen.desc()).limit(100)).all()
+def worker_summary(session,user_id):
+    """Only workers that would run this user's jobs."""
+    visible=WorkerRecord.owner_id==user_id
+    if user_id in LOCAL_IDENTITIES or shared_serves_everyone():visible=visible|WorkerRecord.owner_id.is_(None)
+    workers=session.scalars(select(WorkerRecord).where(visible).order_by(WorkerRecord.last_seen.desc()).limit(100)).all()
     online=[item for item in workers if seconds_since(item.last_seen)<=WORKER_OFFLINE_SECONDS]
     latest=workers[0] if workers else None
     return {"hardware":latest.hardware_json if latest else {},"online":bool(online),"online_count":len(online),
@@ -92,8 +99,8 @@ def owned(session,ident,user):
     row=session.get(ExperimentRecord,ident)
     if row is None or row.owner_id!=uid(user):raise HTTPException(404,detail="Experiment not found")
     return row
-def worker_auth(x_worker_token:str|None=Header(default=None,alias="X-Worker-Token")):
-    return worker_identity(x_worker_token)
+def worker_auth(x_worker_token:str|None=Header(default=None,alias="X-Worker-Token"),session:Session=Depends(get_session)):
+    identity=identify_worker(x_worker_token,session);session.commit();return identity
 
 @app.get("/health")
 def health():return {"status":"ok","service":"evolve-net-api","version":app.version}
@@ -104,8 +111,29 @@ def ready(session:Session=Depends(get_session)):
     return {"status":"ready","database":"connected"}
 @app.get(P+"/config")
 def config(session:Session=Depends(get_session),user=Depends(current_user)):
-    worker=worker_summary(session)
+    worker=worker_summary(session,uid(user))
     return {"schema_version":"evolve-config-1.1","auth_method":user["auth_method"],"algorithms":["random_search","genetic_algorithm","hill_climbing","simulated_annealing","nsga2"],"objectives":["accuracy","loss","latency","model_size","memory","flops","robustness"],"devices":["auto","cpu","cuda"],"compute_worker":worker}
+
+def token_json(row):
+    return {"id":row.id,"name":row.name,"created_at":row.created_at,"last_used_at":row.last_used_at}
+@app.get(P+"/worker-tokens")
+def list_worker_tokens(session:Session=Depends(get_session),user=Depends(current_user)):
+    rows=session.scalars(select(WorkerToken).where(WorkerToken.owner_id==uid(user)).order_by(WorkerToken.created_at.desc())).all()
+    return {"items":[token_json(row) for row in rows]}
+@app.post(P+"/worker-tokens",status_code=201)
+def create_worker_token(body:WorkerTokenCreate,session:Session=Depends(get_session),user=Depends(current_user)):
+    existing=session.scalars(select(WorkerToken.id).where(WorkerToken.owner_id==uid(user))).all()
+    if len(existing)>=MAX_TOKENS:raise HTTPException(409,detail=f"You already have {MAX_TOKENS} worker keys. Remove one first.")
+    token=new_token()
+    row=WorkerToken(owner_id=uid(user),name=body.name,token_hash=hash_token(token))
+    session.add(row);session.commit();session.refresh(row)
+    # The only time the key itself is ever returned.
+    return {**token_json(row),"token":token}
+@app.delete(P+"/worker-tokens/{token_id}",status_code=204)
+def delete_worker_token(token_id:str,session:Session=Depends(get_session),user=Depends(current_user)):
+    row=session.get(WorkerToken,token_id)
+    if row is None or row.owner_id!=uid(user):raise HTTPException(404,detail="Worker key not found")
+    session.delete(row);session.commit();return Response(status_code=204)
 
 @app.get(P+"/datasets")
 def list_datasets(session:Session=Depends(get_session),user=Depends(current_user)):
@@ -368,8 +396,8 @@ def _evaluation_rates(row,device):
         yield seconds/(epochs*images*pixels),metrics.get("gpu_model") or metrics.get("device")
 
 @app.post(P+"/worker/jobs/claim")
-def claim_job(body:WorkerClaim,background:BackgroundTasks,session:Session=Depends(get_session),_:dict=Depends(worker_auth)):
-    record_worker(session,body.worker_id,body.hardware,body.capabilities);session.commit()
+def claim_job(body:WorkerClaim,background:BackgroundTasks,session:Session=Depends(get_session),identity:dict=Depends(worker_auth)):
+    record_worker(session,identity,body.worker_id,body.hardware,body.capabilities);session.commit()
     lease_seconds=max(60,int(os.getenv("EVOLVE_WORKER_LEASE_SECONDS","3600")))
     stale_before=utcnow()-timedelta(seconds=lease_seconds)
     stale=session.scalars(select(ExperimentRecord).where(ExperimentRecord.status.in_(ACTIVE),ExperimentRecord.heartbeat_at<stale_before)).all()
@@ -378,7 +406,7 @@ def claim_job(body:WorkerClaim,background:BackgroundTasks,session:Session=Depend
         expired.error=None if expired.cancel_requested else f"Compute worker lease expired after {lease_seconds}s without progress"
         expired.updated_at=utcnow()
     # A worker runs one job at a time: asking for a new one means it lost any job it still holds.
-    abandoned=session.scalars(select(ExperimentRecord).where(ExperimentRecord.status.in_(ACTIVE),ExperimentRecord.worker_id==body.worker_id,
+    abandoned=session.scalars(select(ExperimentRecord).where(ExperimentRecord.status.in_(ACTIVE),ExperimentRecord.worker_id==body.worker_id,job_filter(identity,ExperimentRecord.owner_id),
         ExperimentRecord.heartbeat_at<utcnow()-timedelta(seconds=ABANDONED_JOB_SECONDS))).all()
     for lost in abandoned:
         lost.status="cancelled" if lost.cancel_requested else "failed"
@@ -387,29 +415,42 @@ def claim_job(body:WorkerClaim,background:BackgroundTasks,session:Session=Depend
     if stale or abandoned:
         session.commit()
         for row_ in {item.id:item for item in [*stale,*abandoned]}.values():background.add_task(send_run_email,row_.notify_email,row_.name,row_.status)
-    candidates=session.scalars(select(ExperimentRecord).where(ExperimentRecord.status=="queued").order_by(ExperimentRecord.created_at).limit(100)).all()
+    candidates=session.scalars(select(ExperimentRecord).where(ExperimentRecord.status=="queued",job_filter(identity,ExperimentRecord.owner_id)).order_by(ExperimentRecord.created_at).limit(100)).all()
     row=next((candidate for candidate in candidates if candidate.config_json.get("device")!="cuda" or "cuda" in body.capabilities),None)
     if row is None:return Response(status_code=204)
     claimed=session.execute(update(ExperimentRecord).where(ExperimentRecord.id==row.id,ExperimentRecord.status=="queued").values(status="running",worker_id=body.worker_id,heartbeat_at=utcnow(),updated_at=utcnow()))
     if claimed.rowcount!=1:session.rollback();return Response(status_code=204)
     session.commit();session.refresh(row);dataset=session.get(DatasetRecord,row.dataset_id)
-    return {"job_id":row.id,"dataset_path":dataset.path,"dataset_metadata":dataset.metadata_json,"config":row.config_json,
+    job={"job_id":row.id,"dataset_path":dataset.path,"dataset_metadata":dataset.metadata_json,"config":row.config_json,
         "resume_evaluations":row.partial_evaluations_json if row.config_json.get("resume_from") else []}
-def _job(session,job_id):
+    if identity["owner"] is not None:
+        # A user's own computer gets no server paths; it downloads the images instead.
+        job.update(dataset_path=None,dataset_key=dataset_key(dataset),dataset_metadata=redact_private_paths(dataset.metadata_json),
+            config=redact_private_paths(row.config_json))
+    return job
+def _job(session,job_id,identity):
     row=session.get(ExperimentRecord,job_id)
-    if row is None:raise HTTPException(404,detail="Job not found")
+    if row is None or not serves(identity,row.owner_id):raise HTTPException(404,detail="Job not found")
     return row
+@app.get(P+"/worker/jobs/{job_id}/dataset")
+def worker_dataset(job_id:str,session:Session=Depends(get_session),identity:dict=Depends(worker_auth)):
+    row=_job(session,job_id,identity)
+    if row.status not in ACTIVE:raise HTTPException(409,detail="Job is not active")
+    dataset=session.get(DatasetRecord,row.dataset_id)
+    if dataset is None or dataset.owner_id!=row.owner_id or not Path(dataset.path).is_dir():raise HTTPException(404,detail="Dataset files are unavailable")
+    archive=zip_dataset(dataset.path)
+    return FileResponse(archive,media_type="application/zip",filename="dataset.zip",background=BackgroundTask(os.unlink,archive))
 @app.get(P+"/worker/jobs/{job_id}/state")
-def worker_state(job_id:str,session:Session=Depends(get_session),_:dict=Depends(worker_auth)):
-    row=_job(session,job_id);return {"status":row.status,"cancel_requested":bool(row.cancel_requested),"progress":row.progress_json}
+def worker_state(job_id:str,session:Session=Depends(get_session),identity:dict=Depends(worker_auth)):
+    row=_job(session,job_id,identity);return {"status":row.status,"cancel_requested":bool(row.cancel_requested),"progress":row.progress_json}
 @app.post(P+"/worker/jobs/{job_id}/progress")
-def worker_progress(job_id:str,body:ProgressUpdate,session:Session=Depends(get_session),_:dict=Depends(worker_auth)):
-    row=_job(session,job_id)
+def worker_progress(job_id:str,body:ProgressUpdate,session:Session=Depends(get_session),identity:dict=Depends(worker_auth)):
+    row=_job(session,job_id,identity)
     if row.status not in {"running","cancel_requested"}:raise HTTPException(409,detail="Job is not active")
     progress=dict(body.progress);previous=dict(row.progress_json or {})
     if progress.pop("kind",None)=="epoch":
         row.progress_json={**previous,**progress};row.heartbeat_at=utcnow();row.updated_at=utcnow()
-        if row.worker_id:record_worker(session,row.worker_id)
+        if row.worker_id:record_worker(session,identity,row.worker_id)
         session.commit();return {"accepted":True}
     events=list(previous.get("events",[]))
     if previous.get("candidate_accuracies"):progress["candidate_accuracies"]=previous["candidate_accuracies"]
@@ -417,14 +458,14 @@ def worker_progress(job_id:str,body:ProgressUpdate,session:Session=Depends(get_s
     events[-1]["timestamp"]=utcnow().isoformat();progress["events"]=events[-100:]
     row.progress_json=progress;row.heartbeat_at=utcnow();row.updated_at=utcnow();session.commit();return {"accepted":True}
 @app.post(P+"/worker/jobs/{job_id}/heartbeat")
-def worker_heartbeat(job_id:str,body:WorkerHeartbeat,session:Session=Depends(get_session),_:dict=Depends(worker_auth)):
-    row=_job(session,job_id)
+def worker_heartbeat(job_id:str,body:WorkerHeartbeat,session:Session=Depends(get_session),identity:dict=Depends(worker_auth)):
+    row=_job(session,job_id,identity)
     if row.status not in ACTIVE or row.worker_id!=body.worker_id:raise HTTPException(409,detail="Job is not active")
-    row.heartbeat_at=utcnow();record_worker(session,body.worker_id);session.commit();return {"accepted":True}
+    row.heartbeat_at=utcnow();record_worker(session,identity,body.worker_id);session.commit();return {"accepted":True}
 @app.post(P+"/worker/jobs/{job_id}/evaluations")
-def worker_evaluation(job_id:str,body:EvaluationUpdate,session:Session=Depends(get_session),_:dict=Depends(worker_auth)):
+def worker_evaluation(job_id:str,body:EvaluationUpdate,session:Session=Depends(get_session),identity:dict=Depends(worker_auth)):
     """Keep each finished candidate as it arrives, so a stopped run can be continued."""
-    row=_job(session,job_id)
+    row=_job(session,job_id,identity)
     if row.status not in ACTIVE:raise HTTPException(409,detail="Job is not active")
     item=redact_private_paths(body.evaluation)
     saved=[old for old in (row.partial_evaluations_json or []) if old.get("architecture_id")!=item.get("architecture_id")]
@@ -434,10 +475,18 @@ def worker_evaluation(job_id:str,body:EvaluationUpdate,session:Session=Depends(g
     if isinstance(accuracy,(int,float)):
         progress=dict(row.progress_json or {});progress["candidate_accuracies"]=[*progress.get("candidate_accuracies",[]),accuracy][-500:];row.progress_json=progress
     row.heartbeat_at=utcnow();session.commit();return {"accepted":True}
+def uploaded_artifacts(job_id,claimed):
+    folder=Path(os.getenv("EVOLVE_ARTIFACT_DIR","artifacts")).resolve()/"api-runs"/job_id
+    found={}
+    for key,value in (claimed or {}).items():
+        name=str(value).replace("\\","/").rsplit("/",1)[-1]
+        if name not in {"",".",".."} and (folder/name).is_file():found[key]=str(folder/name)
+    return found
 @app.post(P+"/worker/jobs/{job_id}/complete")
-def worker_complete(job_id:str,body:CompletionPayload,background:BackgroundTasks,session:Session=Depends(get_session),_:dict=Depends(worker_auth)):
-    row=_job(session,job_id)
+def worker_complete(job_id:str,body:CompletionPayload,background:BackgroundTasks,session:Session=Depends(get_session),identity:dict=Depends(worker_auth)):
+    row=_job(session,job_id,identity)
     if row.status not in {"running","cancel_requested"}:raise HTTPException(409,detail="Job is not active")
+    body.result["artifacts"]=uploaded_artifacts(job_id,body.result.get("artifacts"))
     row.result_json=body.result;row.status="completed";row.error=None;row.updated_at=utcnow()
     if body.result.get("search_algorithm")=="adaptive":row.algorithm="adaptive"
     architecture_records={}
@@ -449,14 +498,14 @@ def worker_complete(job_id:str,body:CompletionPayload,background:BackgroundTasks
     row.partial_evaluations_json=None;session.commit();background.add_task(send_run_email,row.notify_email,row.name,row.status)
     return experiment_json(row,True)
 @app.post(P+"/worker/jobs/{job_id}/fail")
-def worker_fail(job_id:str,body:FailurePayload,background:BackgroundTasks,session:Session=Depends(get_session),_:dict=Depends(worker_auth)):
-    row=_job(session,job_id);row.status="failed";row.error=body.error;row.updated_at=utcnow();session.commit();background.add_task(send_run_email,row.notify_email,row.name,row.status);return experiment_json(row)
+def worker_fail(job_id:str,body:FailurePayload,background:BackgroundTasks,session:Session=Depends(get_session),identity:dict=Depends(worker_auth)):
+    row=_job(session,job_id,identity);row.status="failed";row.error=body.error;row.updated_at=utcnow();session.commit();background.add_task(send_run_email,row.notify_email,row.name,row.status);return experiment_json(row)
 @app.post(P+"/worker/jobs/{job_id}/cancelled")
-def worker_cancelled(job_id:str,background:BackgroundTasks,session:Session=Depends(get_session),_:dict=Depends(worker_auth)):
-    row=_job(session,job_id);row.status="cancelled";row.updated_at=utcnow();session.commit();background.add_task(send_run_email,row.notify_email,row.name,row.status);return experiment_json(row)
+def worker_cancelled(job_id:str,background:BackgroundTasks,session:Session=Depends(get_session),identity:dict=Depends(worker_auth)):
+    row=_job(session,job_id,identity);row.status="cancelled";row.updated_at=utcnow();session.commit();background.add_task(send_run_email,row.notify_email,row.name,row.status);return experiment_json(row)
 @app.post(P+"/worker/jobs/{job_id}/artifacts/{filename}")
-async def worker_artifact(job_id:str,filename:str,file:UploadFile=File(...),session:Session=Depends(get_session),_:dict=Depends(worker_auth)):
-    row=_job(session,job_id)
+async def worker_artifact(job_id:str,filename:str,file:UploadFile=File(...),session:Session=Depends(get_session),identity:dict=Depends(worker_auth)):
+    row=_job(session,job_id,identity)
     if row.status not in {"running","cancel_requested"}:raise HTTPException(409,detail="Job is not active")
     if Path(filename).name!=filename or filename in {".",".."} or Path(filename).suffix.lower() not in {".pt",".json",".onnx",".svg",".png",".txt"}:raise HTTPException(400,detail="Unsupported artifact name or type")
     data=await file.read(512*1024*1024+1)
@@ -535,11 +584,13 @@ async def inference(experiment_id:str,file:UploadFile=File(...),session:Session=
         import io,json,torch
         from PIL import Image
         from ..nas.builder import build_model
-        from ..nas.genome import Genome
+        from ..nas.genome import Genome, validate_genome
         genome=Genome.from_dict(json.loads(genome_file.read_text(encoding="utf-8")));height,width=genome.input_shape[1:]
         with Image.open(io.BytesIO(data)) as image:image=image.convert("RGB").resize((width,height))
         tensor=torch.frombuffer(bytearray(image.tobytes()),dtype=torch.uint8).reshape(height,width,3).permute(2,0,1).float()[None]/255
-        model=build_model(genome);state=torch.load(checkpoint,map_location="cpu",weights_only=False);model.load_state_dict(state.get("state_dict",state));model.eval()
+        validate_genome(genome)
+        if max(genome.input_shape)>512 or genome.num_classes>10000:raise ValueError("Model is too large to serve")
+        model=build_model(genome);state=torch.load(checkpoint,map_location="cpu",weights_only=True);model.load_state_dict(state.get("state_dict",state));model.eval()
         fitted=usable_temperature(result.get("calibration_metrics"))
         calibrated=fitted is not None;temperature=fitted or 1.0
         with torch.inference_mode():scores=torch.softmax(model(tensor)/temperature,1)[0].tolist()

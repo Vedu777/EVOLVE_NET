@@ -428,3 +428,15 @@ python -m alembic upgrade head
 ```
 
 The Docker setup runs this on start. A short walkthrough with screenshots is in `docs/user_guide.md`.
+
+## Each user's own GPU
+
+The API server stores accounts, datasets and results. Training runs on whichever computer each user starts a worker on.
+
+1. The user signs in, opens **account menu > My compute worker** and creates a key. It is shown once; the server keeps only a hash.
+2. On their computer they get the project folder, install `requirements-api.txt` (installing the CUDA build of PyTorch first for an NVIDIA GPU) and start `python -m backend.app.worker --api-url <server address>` with `EVOLVE_WORKER_TOKEN` set to their key.
+3. The worker receives only that user's jobs, downloads the dataset once into `worker-cache/`, trains, and uploads the model.
+
+The shared `EVOLVE_WORKER_TOKEN` worker serves only the local sign-ins (the API token and the no-token local session). Set `EVOLVE_SHARED_WORKER_SERVES_ALL=1` on the API if you want it to train every account's jobs on your machine.
+
+Limits to know about: a worker on another computer needs the server to be reachable from it, over HTTPS if that goes across a network; adaptive search and architecture memory need their files on the worker computer; and a user controls their own worker, so the results it uploads are only as trustworthy as that user. The model upload limit is 512 MiB per file.

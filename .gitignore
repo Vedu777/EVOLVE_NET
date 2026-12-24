@@ -8,6 +8,7 @@ artifacts/
 data/
 *.db
 experiments/
+worker-cache/
 *.pt
 *.pth
 *.onnx
