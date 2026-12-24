@@ -1,8 +1,8 @@
 import { motion, useReducedMotion } from 'motion/react'
 import { Link, useLocation } from 'react-router-dom'
 import { ChartScatter, FolderOpen, House, Search, WandSparkles, type LucideIcon } from 'lucide-react'
-import type { Genome } from '../lib/bloom'
-import { Bloom } from './Bloom'
+import type { Genome } from '../lib/topology'
+import { LayerStack } from './LayerStack'
 
 type Page = [label: string, path: string]
 type Stage = { id: string; label: string; Icon: LucideIcon; pages: Page[] }
@@ -20,16 +20,16 @@ export function stageOf(path: string) {
 }
 const isHere = (path: string, page: string) => path === page || (page === '/experiments' && /^\/(experiments|groups)\//.test(path))
 
-/** Navigation as a growing vine: the open stage sprouts its pages. */
-export function Vine({ genome }: { genome?: Genome }) {
+/** Expand the pages in the current stage. */
+export function Navigation({ genome }: { genome?: Genome }) {
   const path = useLocation().pathname, open = stageOf(path), reduced = useReducedMotion()
-  return <nav className="vine" aria-label="Main">
-    <Link to="/" className="vineHead"><Bloom genome={genome} size={68}/><b>Evolve-Net</b></Link>
+  return <nav className="mainNav" aria-label="Main">
+    <Link to="/" className="navHead"><LayerStack genome={genome} size={48}/><b>EVOLVE-NET</b></Link>
     <ul className="stem">{stages.map(stage => {
       const active = stage === open, many = stage.pages.length > 1
       return <li key={stage.id} className={active ? 'stage open' : 'stage'}>
         <Link to={stage.pages[0][1]} aria-current={active && !many ? 'page' : undefined}>
-          {active && <motion.span layoutId={reduced ? undefined : 'bud'} className="bud" transition={{ type: 'spring', stiffness: 260, damping: 24 }}/>}
+          {active && <motion.span layoutId={reduced ? undefined : 'bud'} className="bud" transition={{ type: 'spring', stiffness: 260, damping: 31 }}/>}
           <span className="node"><stage.Icon size={18}/></span><span>{stage.label}</span></Link>
         {active && many && <motion.ul className="shoots" initial={reduced ? false : { height: 0 }} animate={{ height: 'auto' }} transition={{ duration: .42, ease: [.2, .8, .2, 1] }}>{stage.pages.map(([label, to], i) => <motion.li key={to} initial={reduced ? false : { opacity: 0, x: -14 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: .08 + i * .05, type: 'spring', stiffness: 300, damping: 26 }}>
           <svg viewBox="0 0 26 42" aria-hidden="true"><motion.path d="M2 -4C2 14 6 21 24 21" initial={reduced ? false : { pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ delay: .05 + i * .05, duration: .4 }}/></svg>

@@ -6,7 +6,7 @@ import { percent } from '../lib/format'
 import type { Experiment } from '../types'
 import { ChartHint } from './Hint'
 import { ResultSummary } from './ResultSummary'
-import { Bloom, useDesign } from './Bloom'
+import { LayerStack, useDesign } from './LayerStack'
 import { PageTitle } from './ui'
 
 const show = (row: MetricRow, value: number | null) => value === null ? 'n/a' : row.percent ? percent(value) : Number(value.toPrecision(4)).toLocaleString('en-US')
@@ -27,7 +27,7 @@ function useRun(id: string, token: string | undefined) {
 
 function Corner({ run, side }: { run: Experiment; side: string }) {
   const design = useDesign(run.id), score = run.result?.final_test_metrics?.accuracy
-  return <div className="corner"><Bloom genome={design?.genome} size="100%"/><div><small>Run {side}</small><b>{run.name}</b><strong>{score == null ? 'No test score' : percent(score)}</strong>{score != null && <small>test accuracy</small>}</div></div>
+  return <div className="corner"><LayerStack genome={design?.genome} size="100%"/><div><small>Run {side}</small><b>{run.name}</b><strong>{score == null ? 'No test score' : percent(score)}</strong>{score != null && <small>test accuracy</small>}</div></div>
 }
 
 export function Compare({ items, token }: { items: Experiment[]; token: string | undefined }) {

@@ -2,8 +2,7 @@
 import ReactDOM from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import App from './App'
-import '@fontsource-variable/gabarito/index.css'
 import '@fontsource-variable/onest/index.css'
-import './garden.css'
+import './interface.css'
 
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><BrowserRouter><App /></BrowserRouter></React.StrictMode>)

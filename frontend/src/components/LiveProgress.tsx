@@ -1,4 +1,4 @@
-import { GardenBed } from './GardenBed'
+import { CandidateBars } from './CandidateBars'
 import type { Experiment } from '../types'
 import { percent } from '../lib/format'
 import { ChartHint } from './Hint'
@@ -10,9 +10,9 @@ export function LiveProgress({ experiment }: { experiment: Experiment }) {
   if (experiment.status !== 'running' && experiment.status !== 'cancel_requested') return null
   const progress = experiment.progress || {}
   const scores: number[] = progress.candidate_accuracies || []
-  return <section className="panel chart-panel"><h2><span className="lamp live"/>Growing now<ChartHint id="live"/></h2>
+  return <section className="panel chart-panel"><h2><span className="lamp live"/>Live evaluation<ChartHint id="live"/></h2>
     <div className="meters">{progress.epochs_total>0&&progress.epoch!=null&&<label>Epoch progress<progress max={progress.epochs_total} value={progress.epoch}/></label>}{progress.gpu_memory_total_bytes>0&&progress.gpu_memory_used_bytes!=null&&<label>GPU memory<progress max={progress.gpu_memory_total_bytes} value={progress.gpu_memory_used_bytes}/></label>}</div>
-    <GardenBed plants={scores.map((score, i) => ({ score, label: `Candidate ${String(i + 1).padStart(2, "0")}`, best: score === Math.max(...scores) }))} growing={String(scores.length + 1).padStart(2, "0")} waiting={Math.max(0, Number(progress.evaluation_budget || experiment.config?.evaluation_budget || 0) - scores.length - 1)}/>
+    <CandidateBars plants={scores.map((score, i) => ({ score, label: `Candidate ${String(i + 1).padStart(2, "0")}`, best: score === Math.max(...scores) }))} growing={String(scores.length + 1).padStart(2, "0")} waiting={Math.max(0, Number(progress.evaluation_budget || experiment.config?.evaluation_budget || 0) - scores.length - 1)}/>
     <div className="architecture-metrics">
       <SummaryRow label="Current candidate" value={progress.current_candidate || 'Starting'}/>
       <SummaryRow label="Epoch" value={progress.epoch ? `${progress.epoch} of ${progress.epochs_total}` : 'Waiting for the first epoch'}/>
