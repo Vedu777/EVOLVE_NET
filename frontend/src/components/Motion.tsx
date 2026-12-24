@@ -1,5 +1,5 @@
 import React,{lazy,Suspense,useState,useEffect,useRef} from 'react'
-import {animate,useReducedMotion} from 'motion/react'
+import {motion,useReducedMotion} from 'motion/react'
 const Scene=lazy(()=>import('./Scene'))
 class Fallback extends React.Component<{children:React.ReactNode}>{
  state={failed:false}
@@ -23,16 +23,9 @@ export function Network(){
  return <div className="network" ref={ref} aria-hidden="true"><Fallback><Suspense fallback={null}>{loaded&&<Scene active={visible&&!reduced}/>}</Suspense></Fallback></div>
 }
 export function NumberReadout({text}:{text:string}){
- const ref=useRef<HTMLSpanElement>(null)
  const reduced=useReducedMotion()
- useEffect(()=>{
- const el=ref.current
- const match=/^(\d+(?:\.\d+)?)(.*)$/.exec(text)
- if(!el||!match||reduced)return
- const digits=match[1].split('.')[1]?.length||0
- const control=animate(0,Number(match[1]),{duration:.68,ease:'easeOut',onUpdate:v=>{el.textContent=v.toFixed(digits)+match[2]}})
- return ()=>control.stop()
- },[text,reduced])
- return <span ref={ref}>{text}</span>
+ return <motion.span key={text} style={{display:'inline-block',fontVariantNumeric:'tabular-nums'}}
+   initial={reduced?false:{y:6,scale:.95,opacity:.7}}
+   animate={{y:0,scale:1,opacity:1}}
+   transition={{type:'spring',stiffness:240,damping:18}}>{text}</motion.span>
 }
-

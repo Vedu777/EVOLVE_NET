@@ -1,5 +1,5 @@
-import { Canvas, useFrame } from '@react-three/fiber'
-import { useMemo, useRef } from 'react'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { useMemo, useRef, useEffect } from 'react'
 import * as THREE from 'three'
 
 function buildNetwork(){
@@ -33,7 +33,13 @@ function buildNetwork(){
  }
  return {lines:new Float32Array(lines),colors:new Float32Array(colors),nodes:new Float32Array(nodes),sizes:new Float32Array(sizes),tints:new Float32Array(tints),phases:new Float32Array(phases)}
 }
-function Neurons(){
+function Neurons({active}:{active:boolean}){
+ const invalidate=useThree(s=>s.invalidate)
+ useEffect(()=>{
+   if(!active)return
+   const timer=window.setInterval(()=>invalidate(),40)
+   return()=>window.clearInterval(timer)
+ },[active,invalidate])
  const group=useRef<THREE.Group>(null)
  const data=useMemo(buildNetwork,[])
  const uniforms=useMemo(()=>({clock:{value:0}}),[])
@@ -66,5 +72,5 @@ function Neurons(){
  </points></group>
 }
 export default function Scene({active}:{active:boolean}){
- return <Canvas dpr={1} frameloop={active?'always':'demand'} camera={{position:[0,0,6],fov:48}} gl={{alpha:true,antialias:true,powerPreference:'low-power'}}><Neurons/></Canvas>
+ return <Canvas dpr={1} frameloop="demand" camera={{position:[0,0,6],fov:48}} gl={{alpha:true,antialias:true,powerPreference:'low-power'}}><Neurons active={active}/></Canvas>
 }
