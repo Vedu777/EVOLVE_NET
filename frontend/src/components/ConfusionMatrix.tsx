@@ -24,7 +24,7 @@ export function ConfusionMatrix({ data, perClass, nested, title = 'Confusion mat
         const total = row.reduce((sum, n) => sum + n, 0)
         return <tr key={data.labels[i]}><th scope="row">{data.labels[i]}</th>{row.map((count, j) => {
           const share = total ? count / total : 0
-          return <td key={data.labels[j]} className={i === j ? 'diagonal' : ''} style={{ background: `color-mix(in srgb, var(${i === j ? '--green' : '--red'}) ${Math.round(share * 55)}%, transparent)` }}><button className="heatCell" onClick={()=>showCell(data.labels[i]+" → "+data.labels[j]+" · "+count+" of "+total)}>{asPercent ? total ? percent(share) : 'n/a' : count}</button></td>
+          return <td key={data.labels[j]} className={i === j ? 'diagonal' : ''} style={{ background: `color-mix(in srgb, var(${i === j ? '--green' : '--red'}) ${count && i !== j ? Math.round(22 + share * 45) : Math.round(share * 60)}%, transparent)` }}><button className="heatCell" onClick={()=>showCell(data.labels[i]+" → "+data.labels[j]+" · "+count+" of "+total)}>{asPercent ? total ? percent(share) : 'n/a' : count}</button></td>
         })}</tr>
       })}</tbody>
     </table></div>

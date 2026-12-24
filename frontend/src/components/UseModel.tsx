@@ -21,7 +21,7 @@ export function UseModel({ experiment, token }: { experiment: Experiment; token?
       URL.revokeObjectURL(url)
     } catch (e) { setError(e instanceof Error ? e.message : 'Download failed') }
   }
-  return <section className="panel report-panel"><div className="panel-heading"><div><div className="eyebrow">ON YOUR OWN COMPUTER</div><h2>Use this model</h2></div></div>
+  return <section className="panel report-panel"><div className="panel-heading"><div><h2>Use this model</h2></div></div>
     <p className="muted">The bundle has the trained weights and a small script. It needs only torch and Pillow, not this platform.</p>
     <pre className="mono">{code}</pre>
     <div className="export-actions"><button type="button" className="button secondary" onClick={download}>Download bundle</button><button type="button" className="button ghost" onClick={copy}>{note || 'Copy code'}</button></div>

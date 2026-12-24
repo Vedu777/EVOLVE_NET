@@ -3,7 +3,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Search } from 'lucide-react'
 
-export function Commands({ pages }: { pages: readonly (readonly [string,string,unknown])[] }) {
+export function Commands({ pages }: { pages: readonly (readonly [string,string])[] }) {
  const dialog=useRef<HTMLDialogElement>(null)
  const [query,setQuery]=useState('')
  const navigate=useNavigate()

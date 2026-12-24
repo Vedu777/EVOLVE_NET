@@ -26,7 +26,7 @@ export function WrongPredictions({ experimentId, items, total, token }: { experi
   const classes = [...new Set(items.map(item => item.true))].sort()
   const hasHeat = items.some(item => item.heatmap)
   return <section className="panel report-panel">
-    <div className="panel-heading"><div><div className="eyebrow">WHERE THE MODEL GOES WRONG</div><h2>Wrong predictions<ChartHint id="wrong"/></h2></div>
+    <div className="panel-heading"><div><h2>Wrong predictions<ChartHint id="wrong"/></h2></div>
       {items.length > 0 && <div className="review-controls">
         <select aria-label="Filter by actual class" value={filter} onChange={event => setFilter(event.target.value)}><option value="">All classes</option>{classes.map(name => <option key={name} value={name}>Actual: {name}</option>)}</select>
         {hasHeat && <button type="button" className="button secondary" aria-pressed={heat} onClick={() => setHeat(value => !value)}>{heat ? 'Show images' : 'Show heat maps'}</button>}

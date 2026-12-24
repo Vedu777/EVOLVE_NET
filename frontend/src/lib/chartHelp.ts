@@ -2,15 +2,16 @@ export type ChartHelp = { label: string; shows: string; read: string; caution: s
 
 export const chartHelp = {
  runs:{label:'Experiments',shows:'Search settings, progress and status.',read:'Open a run to inspect its candidates.',caution:'A completed run can still have poor accuracy.'},
- designs:{label:'Candidate scores',shows:'One row per evaluated design.',read:'Select a candidate to see its layers. Higher validation accuracy is better.',caution:'Only the chosen design gets a final test score.'},
+ designs:{label:'Candidate scores',shows:'One flower per evaluated design, and a table with the exact numbers.',read:'Select a candidate to see its layers. Higher validation accuracy is better.',caution:'Only the chosen design gets a final test score.'},
  decisions:{label:'Search decisions',shows:'Strategy choices and changes by run.',read:'Check which strategy was used first and whether it switched.',caution:'A switch alone does not establish improvement.'},
  catalog:{label:'Architecture catalog',shows:'Models, training runs and parent designs.',read:'Open layers or tick two boxes to compare designs.',caution:'Identical designs can have different trained weights.'},
  reliability:{label:'Robustness',shows:'Clean and corrupted accuracy alongside calibration errors.',read:'Smaller accuracy drops and lower calibration errors are better.',caution:'Compare the same corruption settings.'},
  recent:{label:'Run results',shows:'Test accuracy of the model chosen during each search.',read:'Higher means more correct classifications. Best model uses completed runs on the selected dataset in this workspace list.',caution:'Compare runs with matching splits and training budgets.'},
+  bloom:{label:'Model flowers',shows:'A drawing of one network design, made only from its recorded layers.',read:'Rings run from the first layer (outside) to the last (centre). Petal shape is the layer type, more petals and a deeper shade mean more channels, freckles are normalisation, activation or dropout, and seeds are the classes.',caution:'A prettier or fuller flower is not a better model. Read the accuracy for that.'},
   architecture: {
     label: 'Architecture graph',
     shows: 'The layers of the selected model, in the order an image passes through them.',
-    read: 'Read left to right. The numbers under each box are the output size: channels × height × width. Hover a box for its settings.',
+    read: 'Follow the chips in order, or the flower from its outer ring inwards. The numbers under each layer are the output size: channels × height × width. Pick a layer to light up its ring.',
     caution: 'More layers or channels usually means a bigger, slower model, not automatically a better one.',
   },
   tradeoffs: {
@@ -34,7 +35,7 @@ export const chartHelp = {
   pareto: {
     label: 'Pareto explorer chart',
     shows: 'The best trade-off designs from your completed experiments, plotted on any two measurements you choose.',
-    read: 'Each dot is one design. Higher accuracy is better; lower latency, size, memory and FLOPs are better. Hover a dot for its values.',
+    read: 'Each flower is one design, drawn from its layers. Higher accuracy is better; lower latency, size, memory and FLOPs are better. Hover a flower for its values.',
     caution: 'Changing the axes only changes the view. Dots from different datasets or hardware are not directly comparable.',
   },
   strategies: {
@@ -116,10 +117,10 @@ export const chartHelp = {
     caution: 'Retraining does not always help, especially with few images.',
   },
   live: {
-    label: 'Running now',
+    label: 'Growing now',
     shows: 'What the compute worker is doing at this moment, and the scores of the candidates it has finished.',
-    read: 'The rows update every few seconds. In the line, each point is one finished candidate; higher is better.',
-    caution: 'The line is not a training curve: neighbouring points are different designs, so it can go up and down.',
+    read: 'The rows update every few seconds. Each stem is one finished candidate, and a taller stem means higher validation accuracy. Dots at the end are designs still to come.',
+    caution: 'Neighbouring stems are different designs, not steps of one training, so heights go up and down.',
   },
   compare: {
     label: 'Comparing two runs',

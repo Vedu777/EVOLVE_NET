@@ -15,7 +15,7 @@ export function Annotations({ experiment, token }: { experiment: Experiment; tok
       setSaved(updated.tags || []); setTags((updated.tags || []).join(', ')); setMessage('Saved')
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Could not save') }
   }
-  return <section className="panel dataset-form"><div className="eyebrow">YOUR NOTES</div><h2>Notes and tags</h2>
+  return <section className="panel dataset-form"><h2>Notes and tags</h2>
     <label>Notes<textarea rows={3} maxLength={4000} value={notes} onChange={event => { setNotes(event.target.value); setMessage('') }} placeholder="What were you testing?"/></label>
     <label>Tags, separated by commas (up to 10)<input value={tags} onChange={event => { setTags(event.target.value); setMessage('') }} placeholder="baseline, night run"/></label>
     {saved.length > 0 && <div className="field-tags">{saved.map(tag => <span key={tag}>{tag}</span>)}</div>}

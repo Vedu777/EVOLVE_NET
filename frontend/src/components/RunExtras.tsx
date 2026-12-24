@@ -16,7 +16,7 @@ function Baselines({ result }: { result: any }) {
   const test = result.final_test_metrics || {}
   const best = (result.evaluations || []).find((item: any) => item.architecture_id === result.best_architecture_id)?.metrics || {}
   const found = { name: 'Found by the search', parameter_count: test.parameter_count, model_size_bytes: test.model_size_bytes, latency_median_seconds: test.latency_median_seconds, validation_accuracy: best.validation_accuracy, test_accuracy: test.accuracy }
-  return <section className="panel report-panel"><div className="panel-heading"><div><div className="eyebrow">SAME DATA, SAME TRAINING SETTINGS</div><h2>Comparison with simple baselines<ChartHint id="baseline"/></h2></div></div>
+  return <section className="panel report-panel"><div className="panel-heading"><div><h2>Comparison with simple baselines<ChartHint id="baseline"/></h2></div></div>
     {rows.filter((row: any) => !row.skipped).map((row: any) => <p className="muted" key={row.name}>{compareSentence(found, row, test.sample_count)}</p>)}
     <div className="table-wrap"><table><thead><tr><th>MODEL</th><th>PARAMETERS</th><th>SIZE</th><th>TIME PER IMAGE</th><th>VALIDATION</th><th>TEST</th><th>TRAINING TIME</th></tr></thead><tbody>
       {[found, ...rows].map((row: any) => row.skipped
@@ -29,7 +29,7 @@ function Retrain({ result }: { result: any }) {
   const retrain = result.final_retrain
   if (!retrain) return null
   const test = result.final_test_metrics || {}
-  return <section className="panel report-panel"><div className="panel-heading"><div><div className="eyebrow">TRAINED AGAIN FROM SCRATCH</div><h2>Final retrain<ChartHint id="retrain"/></h2></div></div>
+  return <section className="panel report-panel"><div className="panel-heading"><div><h2>Final retrain<ChartHint id="retrain"/></h2></div></div>
     <div className="table-wrap"><table><thead><tr><th>MODEL</th><th>VALIDATION</th><th>TEST</th><th>DOWNLOADS AND INFERENCE USE</th></tr></thead><tbody>
       <tr><td>From the search</td><td>{show(percent, retrain.search_validation_accuracy)}</td><td>{show(percent, test.accuracy)}</td><td>{retrain.exported ? 'No' : 'Yes'}</td></tr>
       <tr><td>Retrained ({retrain.epochs_run} of up to {retrain.epochs} epochs)</td><td>{show(percent, retrain.validation_metrics?.accuracy)}</td><td>{show(percent, retrain.test_metrics?.accuracy)}</td><td>{retrain.exported ? 'Yes' : 'No'}</td></tr>

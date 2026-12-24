@@ -2,7 +2,7 @@ export type FieldHelp = { label: string; short: string; typical: string }
 
 export const fieldHelp = {
   name: { label: 'Experiment name', short: 'A label so you can find this run later.', typical: 'Anything descriptive.' },
-  dataset: { label: 'Dataset', short: 'The labeled images the models learn from. Each folder name is one class.', typical: 'A dataset from Dataset Laboratory.' },
+  dataset: { label: 'Dataset', short: 'The labeled images the models learn from. Each folder name is one class.', typical: 'A dataset from Prepare images.' },
   split: { label: 'Data split', short: 'Training images teach the model, validation images pick the best design, test images are saved for the final score.', typical: '70 / 15 / 15.' },
   stratified: { label: 'Stratified split', short: 'Keeps the same share of each class in every part of the data.', typical: 'On.' },
   algorithm: { label: 'Search strategy', short: 'How the next design to try is chosen.', typical: 'Random Search to start; Genetic Algorithm for longer runs.' },

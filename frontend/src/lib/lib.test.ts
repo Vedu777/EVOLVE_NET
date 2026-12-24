@@ -177,7 +177,7 @@ describe('chart help', () => {
   it('gives every result graph its own explanation', () => {
     const used = [...(appSource + matrixSource + wrongSource + reportSource + groupSource + extrasSource + liveSource + compareSource + evidenceSource).matchAll(/<ChartHint id="(\w+)"/g)].map(match => match[1])
     expect([...new Set(used)].sort()).toEqual(Object.keys(chartHelp).sort())
-    const plots=appSource.match(/<Plot /g)||[]
+    const plots=appSource.match(/<(Plot|ParetoField) /g)||[]
     const hints=[...appSource.matchAll(/<ChartHint id="(tradeoffs|training|evolution|pareto|strategies)"/g)]
     expect(new Set(hints.map(m=>m[1])).size).toBe(plots.length)
   })
